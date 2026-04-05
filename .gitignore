@@ -16,9 +16,17 @@ __pycache__/
 data/*.db
 data/*.sqlite
 data/*.sqlite3
-data/*.json
+
+
 
 # OS/editor
 .DS_Store
 .vscode/
 .idea/
+
+local*
+sample_code
+*.json
+
+test_*.py
+run_test.py
