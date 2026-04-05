@@ -1,5 +1,5 @@
 import requests
-from health.base import HealthChecker
+from .base import HealthChecker
 
 class HttpHealthChecker(HealthChecker):
     def __init__(self, url: str, timeout: int = 2):

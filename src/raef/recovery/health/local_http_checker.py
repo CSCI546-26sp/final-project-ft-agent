@@ -1,5 +1,5 @@
 import requests
-from health.base import HealthChecker
+from .base import HealthChecker
 
 class LocalHttpHealthChecker(HealthChecker):
     def __init__(self, port: int, path: str = "/health", timeout: int = 2):
