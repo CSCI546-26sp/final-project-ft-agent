@@ -41,6 +41,7 @@ class SQLiteRuntimeStore:
 
     def init_schema(self) -> None:
         with self._schema_lock:
+            #  (run_id, plan_item_id) as primary key
             with self._connect() as conn:
                 conn.executescript(
                     """
@@ -384,6 +385,7 @@ class SQLiteRuntimeStore:
                     payload["updated_at"],
                 ),
             )
+            # delete on save
             conn.execute("DELETE FROM agent_messages WHERE run_id = ?", (payload["run_id"],))
             for index, message in enumerate(payload["messages"]):
                 conn.execute(
@@ -716,6 +718,7 @@ class SQLiteRuntimeStore:
     def flush(self) -> None:
         """SQLite is the canonical durable store, so there is nothing to flush here."""
 
+    # if payload too large, store seperately
     def _store_payload(
         self,
         conn: sqlite3.Connection,

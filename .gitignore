@@ -14,7 +14,7 @@ __pycache__/
 .env.*
 !.env.example
 data/*.db
-data/*.sqlite
+*.sqlite
 data/*.sqlite3
 
 
@@ -30,3 +30,5 @@ sample_code
 
 test_*.py
 run_test.py
+
+local/*

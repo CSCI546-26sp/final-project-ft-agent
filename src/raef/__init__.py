@@ -3,3 +3,21 @@
 This package contains the transaction, logging, recovery, and verification
 modules for fault-tolerant tool execution.
 """
+
+from .adapters import (
+    ToolPolicy,
+    build_execution_id,
+    build_message_id,
+    ensure_run_started,
+    with_logging_service,
+    wrap_langchain_tool,
+)
+
+__all__ = [
+    "with_logging_service",
+    "ensure_run_started",
+    "ToolPolicy",
+    "build_execution_id",
+    "build_message_id",
+    "wrap_langchain_tool",
+]
