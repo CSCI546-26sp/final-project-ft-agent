@@ -14,11 +14,21 @@ __pycache__/
 .env.*
 !.env.example
 data/*.db
-data/*.sqlite
+*.sqlite
 data/*.sqlite3
-data/*.json
+
+
 
 # OS/editor
 .DS_Store
 .vscode/
 .idea/
+
+local*
+sample_code
+*.json
+
+test_*.py
+run_test.py
+
+local/*
