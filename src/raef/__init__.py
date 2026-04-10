@@ -12,8 +12,22 @@ from .adapters import (
     with_logging_service,
     wrap_langchain_tool,
 )
+from .txn_manager import (
+    AmbiguousToolError,
+    FunctionToolAdapter,
+    ToolAdapterProtocol,
+    TransactionDisposition,
+    TransactionManager,
+    TransactionResult,
+)
 
 __all__ = [
+    "AmbiguousToolError",
+    "FunctionToolAdapter",
+    "ToolAdapterProtocol",
+    "TransactionDisposition",
+    "TransactionManager",
+    "TransactionResult",
     "with_logging_service",
     "ensure_run_started",
     "ToolPolicy",

@@ -9,11 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import json
 from typing import Any, Callable
 
 from ..logging_service import LoggingService
-from ..models import ExecutionStatus
+from ..txn_manager import TransactionManager, build_execution_id as txn_build_execution_id
 
 
 class ToolPermissionError(RuntimeError):
@@ -36,13 +35,17 @@ def build_execution_id(
     plan_item_id: str,
     tool_name: str,
     arguments: dict[str, Any],
+    invocation_key: str | None = None,
 ) -> str:
     """Build deterministic execution id for replay-safe tool identity."""
 
-    canonical_args = json.dumps(arguments, sort_keys=True, separators=(",", ":"))
-    raw = f"{run_id}|{plan_item_id}|{tool_name}|{canonical_args}"
-    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
-    return f"exec_{digest}"
+    return txn_build_execution_id(
+        run_id=run_id,
+        plan_item_id=plan_item_id,
+        tool_name=tool_name,
+        arguments=arguments,
+        invocation_key=invocation_key,
+    )
 
 
 def build_message_id(
@@ -89,61 +92,19 @@ def wrap_langchain_tool(
                 label = policy.permission_label or tool_name
                 raise ToolPermissionError(f"permission denied for tool: {label}")
 
-        execution_id = build_execution_id(
+        manager = TransactionManager(logging_service)
+        result = manager.execute_callable(
             run_id=run_id,
             plan_item_id=plan_item_id,
             tool_name=tool_name,
-            arguments=arguments,
-        )
-
-        logging_service.record_tool_intent(
-            run_id=run_id,
-            plan_item_id=plan_item_id,
-            execution_id=execution_id,
-            tool_name=tool_name,
-            operation_type=operation_type,
             request_payload=arguments,
+            operation_type=operation_type,
+            tool_fn=tool_fn,
         )
-
-        if not policy.is_read_only:
-            logging_service.record_tool_dispatch(run_id=run_id, execution_id=execution_id)
-
-        try:
-            output = tool_fn(arguments)
-            if not isinstance(output, dict):
-                raise ValueError("tool output must be a dictionary")
-
-            logging_service.record_tool_result(
-                run_id=run_id,
-                execution_id=execution_id,
-                result_status="ok",
-                response_payload=output,
-                tool_name=tool_name,
-                operation_type=operation_type,
-                request_payload=arguments,
-                plan_item_id=plan_item_id,
-                execution_status=ExecutionStatus.ACKED.value,
-            )
-            return output
-        except Exception as exc:
-            status = (
-                ExecutionStatus.UNCERTAIN.value
-                if not policy.is_read_only
-                else ExecutionStatus.FAILED.value
-            )
-            logging_service.record_tool_result(
-                run_id=run_id,
-                execution_id=execution_id,
-                result_status="timeout" if not policy.is_read_only else "error",
-                response_payload=None,
-                error_message=str(exc),
-                tool_name=tool_name,
-                operation_type=operation_type,
-                request_payload=arguments,
-                plan_item_id=plan_item_id,
-                execution_status=status,
-                clear_pending=not policy.is_read_only,
-            )
-            raise
+        if result.exception is not None:
+            raise result.exception
+        if result.response_payload is None:
+            raise RuntimeError(f"missing response payload for execution_id={result.execution_id}")
+        return result.response_payload
 
     return wrapped

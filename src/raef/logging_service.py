@@ -699,6 +699,9 @@ class LoggingService:
     def list_external_results(self, run_id: str) -> list[ExternalResultRecord]:
         return self.context_service.list_external_results(run_id)
 
+    def get_external_result(self, execution_id: str) -> ExternalResultRecord | None:
+        return self.context_service.get_external_result(execution_id)
+
     def list_pending_executions(self, run_id: str) -> list[str]:
         context = self.context_service.load_context(run_id)
         if context is None:
