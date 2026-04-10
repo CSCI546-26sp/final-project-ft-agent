@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import sys
 from typing import Any, Literal, Protocol, Sequence
+from raef.recovery.common import RequestRecord, RequestStatus
 
 
 class OperationType(str, Enum):
@@ -301,6 +302,67 @@ def load_script_from_history_payload(payload: dict[str, Any]) -> list[AgentTurnR
         )
 
     return script
+
+
+def build_request_records_from_script(
+    script: Sequence[AgentTurnResponse],
+    *,
+    initial_status: RequestStatus = RequestStatus.NOT_SENT,
+) -> list[RequestRecord]:
+    """Build recovery-compatible request records for tool-call steps only."""
+
+    requests: list[RequestRecord] = []
+    for step_index, step in enumerate(script):
+        if step.tool_call is None:
+            continue
+        requests.append(
+            RequestRecord(
+                request_id=f"request-step-{step_index}",
+                status=initial_status,
+                payload={
+                    "step_index": step_index,
+                    "tool_name": step.tool_call.name,
+                    "arguments": step.tool_call.arguments,
+                    "operation_type": step.tool_call.operation_type.value,
+                    "rationale": step.tool_call.rationale,
+                },
+            )
+        )
+    return requests
+
+
+def build_request_records_from_history_payload(
+    payload: dict[str, Any],
+    *,
+    initial_status: RequestStatus = RequestStatus.NOT_SENT,
+) -> list[RequestRecord]:
+    """Build recovery-compatible request records from a history payload."""
+
+    return build_request_records_from_script(
+        load_script_from_history_payload(payload),
+        initial_status=initial_status,
+    )
+
+
+def build_plan_items_from_history_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build logging-service plan items from a history payload."""
+
+    script = load_script_from_history_payload(payload)
+    items: list[dict[str, Any]] = []
+    for index, step in enumerate(script):
+        title = step.tool_call.rationale if step.tool_call is not None else step.final.answer if step.final is not None else f"step {index}"
+        item: dict[str, Any] = {"title": title}
+        if index > 0:
+            item["depends_on"] = [f"step_{index - 1}"]
+        items.append(item)
+    return items
+
+
+def build_plan_source_text_from_history_payload(payload: dict[str, Any]) -> str:
+    """Build a numbered plan summary from a history payload."""
+
+    plan_items = build_plan_items_from_history_payload(payload)
+    return "\n".join(f"{index}. {item['title']}" for index, item in enumerate(plan_items, start=1))
 
 
 def load_script_from_history_file(file_path: str | Path) -> list[AgentTurnResponse]:

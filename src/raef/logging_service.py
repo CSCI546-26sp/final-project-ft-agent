@@ -26,6 +26,7 @@ from .agent_state import (
 )
 from .models import ExecutionStatus, normalize_execution_status
 from .planner_state import PlannerState, PlannerStateService, SQLitePlannerStateRepository
+from .logging_observability import SoftJSONObservability
 from .runtime_store import SQLiteRuntimeStore
 from .wal import SQLiteWriteAheadLog, WalCheckpoint, WalEvent, WriteAheadLog
 
@@ -138,6 +139,10 @@ class LoggingService:
         )
         self.wal = wal or SQLiteWriteAheadLog(store=self.store)
         self.wal.init_schema()
+        self.observability = observability
+        if self.observability is None and self.config.soft_write_enabled:
+            resolved_soft_write_root = soft_write_root or (self.store.db_path.parent / "soft_logs")
+            self.observability = SoftJSONObservability(resolved_soft_write_root, reader=self)
         self._run_locks: dict[str, threading.RLock] = {}
         self._run_locks_guard = threading.Lock()
 
@@ -172,7 +177,7 @@ class LoggingService:
             soft_write_batch_interval_ms=soft_write_batch_interval_ms,
             soft_write_max_batch_size=soft_write_max_batch_size,
         )
-        return cls(store=store, config=config)
+        return cls(store=store, config=config, soft_write_root=data_root / "soft_logs")
 
     def start_run(
         self,
@@ -860,7 +865,9 @@ class LoggingService:
         events: list[WalEvent],
         checkpoint: WalCheckpoint | None,
     ) -> None:
-        del run_id, events, checkpoint
+        del events, checkpoint
+        if self.observability is not None:
+            self.observability.record_run(run_id)
 
 
 def _parse_result_status(raw: str) -> ExternalResultStatus:
