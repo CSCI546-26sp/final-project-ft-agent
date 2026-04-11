@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
   "langgraph",
   "pydantic>=2.0",
+  "requests>=2.31",
   "sqlalchemy>=2.0",
 ]
 

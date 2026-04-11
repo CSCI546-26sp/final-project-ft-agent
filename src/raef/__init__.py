@@ -12,8 +12,28 @@ from .adapters import (
     with_logging_service,
     wrap_langchain_tool,
 )
+from .logging_service import LoggingService
+from .verifier import MockTargetVerifier, VerificationDecision, verify_mock_target_write
+from .txn_manager import (
+    AmbiguousToolError,
+    FunctionToolAdapter,
+    ToolAdapterProtocol,
+    TransactionDisposition,
+    TransactionManager,
+    TransactionResult,
+)
 
 __all__ = [
+    "AmbiguousToolError",
+    "FunctionToolAdapter",
+    "ToolAdapterProtocol",
+    "TransactionDisposition",
+    "TransactionManager",
+    "TransactionResult",
+    "LoggingService",
+    "MockTargetVerifier",
+    "VerificationDecision",
+    "verify_mock_target_write",
     "with_logging_service",
     "ensure_run_started",
     "ToolPolicy",

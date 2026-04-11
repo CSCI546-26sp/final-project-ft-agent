@@ -14,7 +14,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-import json
 from pathlib import Path
 import threading
 from typing import Any, Literal
@@ -27,6 +26,7 @@ from .agent_state import (
 )
 from .models import ExecutionStatus, normalize_execution_status
 from .planner_state import PlannerState, PlannerStateService, SQLitePlannerStateRepository
+from .logging_observability import SoftJSONObservability
 from .runtime_store import SQLiteRuntimeStore
 from .wal import SQLiteWriteAheadLog, WalCheckpoint, WalEvent, WriteAheadLog
 
@@ -60,47 +60,6 @@ class LoggingServiceConfig:
     soft_write_enabled: bool = True
     soft_write_batch_interval_ms: int = 100
     soft_write_max_batch_size: int = 64
-
-
-class _SoftRunMirrorObservability:
-    """Best-effort JSON mirror writer for local observability."""
-
-    def __init__(
-        self,
-        *,
-        root: Path,
-        bundle_loader: Any,
-    ) -> None:
-        self.root = root
-        self.bundle_loader = bundle_loader
-        self._dirty_run_ids: set[str] = set()
-        self._lock = threading.Lock()
-
-    def record(self, run_id: str, *, events: list[WalEvent], checkpoint: WalCheckpoint | None) -> None:
-        del events, checkpoint
-        with self._lock:
-            self._dirty_run_ids.add(run_id)
-
-    def flush(self) -> None:
-        with self._lock:
-            run_ids = sorted(self._dirty_run_ids)
-            self._dirty_run_ids.clear()
-        if not run_ids:
-            return
-
-        runs_dir = self.root / "runs"
-        runs_dir.mkdir(parents=True, exist_ok=True)
-        for run_id in run_ids:
-            payload = self.bundle_loader(run_id)
-            file_path = runs_dir / f"{run_id}.json"
-            temp_path = file_path.with_suffix(file_path.suffix + ".tmp")
-            with temp_path.open("w", encoding="utf-8") as handle:
-                json.dump(payload, handle, indent=2, sort_keys=True)
-                handle.write("\n")
-            temp_path.replace(file_path)
-
-    def close(self) -> None:
-        self.flush()
 
 
 class LoggingService:
@@ -181,11 +140,8 @@ class LoggingService:
         self.wal = wal or SQLiteWriteAheadLog(store=self.store)
         self.observability = observability
         if self.observability is None and self.config.soft_write_enabled:
-            default_root = soft_write_root or (self.store.db_path.parent / "soft_logs")
-            self.observability = _SoftRunMirrorObservability(
-                root=default_root,
-                bundle_loader=self.get_recovery_bundle,
-            )
+            resolved_soft_write_root = soft_write_root or (self.store.db_path.parent / "soft_logs")
+            self.observability = SoftJSONObservability(resolved_soft_write_root, reader=self)
         self.wal.init_schema()
         self._run_locks: dict[str, threading.RLock] = {}
         self._run_locks_guard = threading.Lock()
@@ -221,7 +177,7 @@ class LoggingService:
             soft_write_batch_interval_ms=soft_write_batch_interval_ms,
             soft_write_max_batch_size=soft_write_max_batch_size,
         )
-        return cls(store=store, config=config)
+        return cls(store=store, config=config, soft_write_root=data_root / "soft_logs")
 
     def start_run(
         self,
@@ -748,6 +704,9 @@ class LoggingService:
     def list_external_results(self, run_id: str) -> list[ExternalResultRecord]:
         return self.context_service.list_external_results(run_id)
 
+    def get_external_result(self, execution_id: str) -> ExternalResultRecord | None:
+        return self.context_service.get_external_result(execution_id)
+
     def list_pending_executions(self, run_id: str) -> list[str]:
         context = self.context_service.load_context(run_id)
         if context is None:
@@ -906,8 +865,9 @@ class LoggingService:
         events: list[WalEvent],
         checkpoint: WalCheckpoint | None,
     ) -> None:
+        del events, checkpoint
         if self.observability is not None:
-            self.observability.record(run_id, events=events, checkpoint=checkpoint)
+            self.observability.record_run(run_id)
 
 
 def _parse_result_status(raw: str) -> ExternalResultStatus:
