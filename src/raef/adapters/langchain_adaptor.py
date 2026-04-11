@@ -105,8 +105,7 @@ def wrap_langchain_tool(
             request_payload=arguments,
         )
 
-        if not policy.is_read_only:
-            logging_service.record_tool_dispatch(run_id=run_id, execution_id=execution_id)
+        logging_service.record_tool_dispatch(run_id=run_id, execution_id=execution_id)
 
         try:
             output = tool_fn(arguments)

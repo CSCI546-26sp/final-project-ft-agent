@@ -14,6 +14,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
+import json
 from pathlib import Path
 import threading
 from typing import Any, Literal
@@ -59,6 +60,47 @@ class LoggingServiceConfig:
     soft_write_enabled: bool = True
     soft_write_batch_interval_ms: int = 100
     soft_write_max_batch_size: int = 64
+
+
+class _SoftRunMirrorObservability:
+    """Best-effort JSON mirror writer for local observability."""
+
+    def __init__(
+        self,
+        *,
+        root: Path,
+        bundle_loader: Any,
+    ) -> None:
+        self.root = root
+        self.bundle_loader = bundle_loader
+        self._dirty_run_ids: set[str] = set()
+        self._lock = threading.Lock()
+
+    def record(self, run_id: str, *, events: list[WalEvent], checkpoint: WalCheckpoint | None) -> None:
+        del events, checkpoint
+        with self._lock:
+            self._dirty_run_ids.add(run_id)
+
+    def flush(self) -> None:
+        with self._lock:
+            run_ids = sorted(self._dirty_run_ids)
+            self._dirty_run_ids.clear()
+        if not run_ids:
+            return
+
+        runs_dir = self.root / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        for run_id in run_ids:
+            payload = self.bundle_loader(run_id)
+            file_path = runs_dir / f"{run_id}.json"
+            temp_path = file_path.with_suffix(file_path.suffix + ".tmp")
+            with temp_path.open("w", encoding="utf-8") as handle:
+                json.dump(payload, handle, indent=2, sort_keys=True)
+                handle.write("\n")
+            temp_path.replace(file_path)
+
+    def close(self) -> None:
+        self.flush()
 
 
 class LoggingService:
@@ -137,6 +179,13 @@ class LoggingService:
             )
         )
         self.wal = wal or SQLiteWriteAheadLog(store=self.store)
+        self.observability = observability
+        if self.observability is None and self.config.soft_write_enabled:
+            default_root = soft_write_root or (self.store.db_path.parent / "soft_logs")
+            self.observability = _SoftRunMirrorObservability(
+                root=default_root,
+                bundle_loader=self.get_recovery_bundle,
+            )
         self.wal.init_schema()
         self._run_locks: dict[str, threading.RLock] = {}
         self._run_locks_guard = threading.Lock()
@@ -857,7 +906,8 @@ class LoggingService:
         events: list[WalEvent],
         checkpoint: WalCheckpoint | None,
     ) -> None:
-        del run_id, events, checkpoint
+        if self.observability is not None:
+            self.observability.record(run_id, events=events, checkpoint=checkpoint)
 
 
 def _parse_result_status(raw: str) -> ExternalResultStatus:
