@@ -27,6 +27,7 @@ data/*.sqlite3
 local*
 sample_code
 *.json
+*.log
 
 test_*.py
 run_test.py
