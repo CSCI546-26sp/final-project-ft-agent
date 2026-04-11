@@ -293,3 +293,40 @@ def test_soft_json_mirror_flushes_async_observations(tmp_path: Path) -> None:
         row = conn.execute("SELECT COUNT(*) FROM wal_events WHERE run_id = ?", ("run-soft-1",)).fetchone()
     assert row is not None and row[0] >= 3
     service.close()
+
+
+def test_logging_service_recovery_mutations_write_recovery_events(tmp_path: Path) -> None:
+    data_root = tmp_path / "runtime-recovery"
+    service = LoggingService.with_data_root(data_root, soft_write_enabled=False)
+    service.start_run(
+        run_id="run-recovery-1",
+        initial_messages=[{"role": "user", "content": "recover write"}],
+        plan_source_text="1. write",
+        plan_items=[{"title": "write"}],
+    )
+    service.record_tool_intent(
+        run_id="run-recovery-1",
+        plan_item_id="step_0",
+        execution_id="exec-recovery-1",
+        tool_name="apply-action",
+        operation_type="WRITE",
+        request_payload={"action_name": "set_value", "payload": {"key": "k", "value": 1}},
+    )
+    service.record_tool_dispatch("run-recovery-1", "exec-recovery-1")
+    service.record_tool_result(
+        run_id="run-recovery-1",
+        execution_id="exec-recovery-1",
+        result_status="timeout",
+        response_payload=None,
+        execution_status=ExecutionStatus.UNCERTAIN.value,
+    )
+
+    record = service.mark_execution_verified_committed(
+        "run-recovery-1",
+        "exec-recovery-1",
+        decision={"decision": "skip_replay", "reason": "already committed"},
+    )
+
+    assert record.execution_status == ExecutionStatus.VERIFIED_COMMITTED
+    event_types = [event.event_type for event in service.read_run_events("run-recovery-1")]
+    assert "RECOVERY_ACTION_RECORDED" in event_types

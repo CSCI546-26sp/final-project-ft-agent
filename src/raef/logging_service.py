@@ -46,6 +46,9 @@ class LoggingEventType(str, Enum):
     TOOL_INTENT_RECORDED = "TOOL_INTENT_RECORDED"
     TOOL_DISPATCHED = "TOOL_DISPATCHED"
     EXTERNAL_RESULT_RECORDED = "EXTERNAL_RESULT_RECORDED"
+    RECOVERY_STARTED = "RECOVERY_STARTED"
+    RECOVERY_ACTION_RECORDED = "RECOVERY_ACTION_RECORDED"
+    RECOVERY_ESCALATED = "RECOVERY_ESCALATED"
     CHECKPOINT_WRITTEN = "CHECKPOINT_WRITTEN"
 
 
@@ -713,6 +716,89 @@ class LoggingService:
             return []
         return list(context.pending_execution_ids)
 
+    def append_recovery_event(
+        self,
+        run_id: str,
+        *,
+        action_type: str,
+        entity_id: str | None = None,
+        payload: dict[str, Any] | None = None,
+        escalated: bool = False,
+    ) -> WalEvent:
+        events: list[WalEvent] = []
+        checkpoint: WalCheckpoint | None = None
+        with self._run_write(run_id):
+            event = self._append_event(
+                run_id=run_id,
+                event_type=(
+                    LoggingEventType.RECOVERY_ESCALATED
+                    if escalated
+                    else (
+                        LoggingEventType.RECOVERY_STARTED
+                        if action_type == "recovery_started"
+                        else LoggingEventType.RECOVERY_ACTION_RECORDED
+                    )
+                ),
+                entity_type="recovery",
+                entity_id=entity_id or run_id,
+                payload={
+                    "action_type": action_type,
+                    "payload": dict(payload or {}),
+                },
+            )
+            events.append(event)
+            checkpoint = self._maybe_auto_checkpoint_locked(run_id, events)
+        self._emit_after_commit(run_id, events=events, checkpoint=checkpoint)
+        return event
+
+    def mark_execution_verified_committed(
+        self,
+        run_id: str,
+        execution_id: str,
+        *,
+        decision: dict[str, Any] | None = None,
+    ) -> ExternalResultRecord:
+        return self._record_recovery_execution_state(
+            run_id=run_id,
+            execution_id=execution_id,
+            next_status=ExecutionStatus.VERIFIED_COMMITTED,
+            action_type="mark_execution_verified_committed",
+            decision=decision,
+        )
+
+    def mark_execution_verified_not_found(
+        self,
+        run_id: str,
+        execution_id: str,
+        *,
+        decision: dict[str, Any] | None = None,
+    ) -> ExternalResultRecord:
+        return self._record_recovery_execution_state(
+            run_id=run_id,
+            execution_id=execution_id,
+            next_status=ExecutionStatus.VERIFIED_NOT_FOUND,
+            action_type="mark_execution_verified_not_found",
+            decision=decision,
+        )
+
+    def mark_execution_replayed(
+        self,
+        run_id: str,
+        execution_id: str,
+        *,
+        response_payload: dict[str, Any] | None = None,
+        decision: dict[str, Any] | None = None,
+    ) -> ExternalResultRecord:
+        return self._record_recovery_execution_state(
+            run_id=run_id,
+            execution_id=execution_id,
+            next_status=ExecutionStatus.REPLAYED,
+            action_type="mark_execution_replayed",
+            response_payload=response_payload,
+            decision=decision,
+            clear_pending=False,
+        )
+
     def flush(self) -> None:
         self.store.flush()
         if self.observability is not None:
@@ -721,6 +807,103 @@ class LoggingService:
     def close(self) -> None:
         if self.observability is not None:
             self.observability.close()
+
+    def _record_recovery_execution_state(
+        self,
+        *,
+        run_id: str,
+        execution_id: str,
+        next_status: ExecutionStatus,
+        action_type: str,
+        response_payload: dict[str, Any] | None = None,
+        decision: dict[str, Any] | None = None,
+        clear_pending: bool = True,
+    ) -> ExternalResultRecord:
+        events: list[WalEvent] = []
+        checkpoint: WalCheckpoint | None = None
+        with self._run_write(run_id):
+            cached = self.context_service.get_external_result(execution_id)
+            if cached is None:
+                raise ValueError(f"tool intent not found for execution_id={execution_id}")
+            if cached.run_id != run_id:
+                raise ValueError("execution_id belongs to another run")
+            self._assert_execution_transition(cached.execution_status, next_status)
+            events.append(
+                self._append_event(
+                    run_id=run_id,
+                    event_type=LoggingEventType.RECOVERY_ACTION_RECORDED,
+                    entity_type="recovery",
+                    entity_id=execution_id,
+                    payload={
+                        "action_type": action_type,
+                        "payload": {
+                            "previous_execution_status": cached.execution_status.value,
+                            "next_execution_status": next_status.value,
+                            "decision": dict(decision or {}),
+                        },
+                    },
+                )
+            )
+            events.append(
+                self._append_event(
+                    run_id=run_id,
+                    event_type=LoggingEventType.EXTERNAL_RESULT_RECORDED,
+                    entity_type="external_result",
+                    entity_id=execution_id,
+                    payload={
+                        "result_status": cached.result_status.value,
+                        "execution_status": next_status.value,
+                        "tool_name": cached.tool_name,
+                        "operation_type": cached.operation_type,
+                        "plan_item_id": cached.plan_item_id,
+                        "has_response": response_payload is not None or cached.response_payload is not None,
+                        "error_message": cached.error_message,
+                    },
+                )
+            )
+            record = self.context_service.save_external_result(
+                run_id=run_id,
+                result=ExternalResultRecord(
+                    execution_id=cached.execution_id,
+                    run_id=cached.run_id,
+                    plan_item_id=cached.plan_item_id,
+                    tool_name=cached.tool_name,
+                    operation_type=cached.operation_type,
+                    request_payload=cached.request_payload,
+                    response_payload=response_payload if response_payload is not None else cached.response_payload,
+                    request_payload_ref=cached.request_payload_ref,
+                    response_payload_ref=cached.response_payload_ref,
+                    result_status=cached.result_status,
+                    execution_status=next_status,
+                    error_message=cached.error_message,
+                    created_at=cached.created_at,
+                ),
+            )
+            if clear_pending and next_status not in {
+                ExecutionStatus.INTENT_LOGGED,
+                ExecutionStatus.DISPATCHED,
+                ExecutionStatus.UNCERTAIN,
+                ExecutionStatus.REPLAYED,
+            }:
+                context = self.context_service.load_context(run_id)
+                if context is not None and execution_id in context.pending_execution_ids:
+                    pending_after = [value for value in context.pending_execution_ids if value != execution_id]
+                    events.append(
+                        self._append_event(
+                            run_id=run_id,
+                            event_type=LoggingEventType.CONTEXT_PENDING_EXECUTION_SET,
+                            entity_type="context",
+                            entity_id=run_id,
+                            payload={
+                                "pending_execution_id": pending_after[-1] if pending_after else None,
+                                "pending_execution_ids": pending_after,
+                            },
+                        )
+                    )
+                    self.context_service.clear_pending_execution(run_id=run_id, execution_id=execution_id)
+            checkpoint = self._maybe_auto_checkpoint_locked(run_id, events)
+        self._emit_after_commit(run_id, events=events, checkpoint=checkpoint)
+        return record
 
     def _append_event(
         self,
@@ -927,6 +1110,9 @@ def _validate_event_payload(event_type: LoggingEventType, payload: dict[str, Any
             "operation_type",
             "has_response",
         },
+        LoggingEventType.RECOVERY_STARTED: {"action_type", "payload"},
+        LoggingEventType.RECOVERY_ACTION_RECORDED: {"action_type", "payload"},
+        LoggingEventType.RECOVERY_ESCALATED: {"action_type", "payload"},
         LoggingEventType.CHECKPOINT_WRITTEN: {
             "checkpoint_id",
             "checkpoint_seq",

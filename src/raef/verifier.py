@@ -7,10 +7,23 @@ performed at the target system and whether replay is safe.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from .models import ExecutionStatus
 from .tools.mock_target import MockTargetService
+
+
+class WriteVerifier(Protocol):
+    """Verifier interface used by deterministic recovery coordination."""
+
+    def verify_write(
+        self,
+        execution_id: str,
+        *,
+        tool_name: str = "",
+        args: dict[str, Any] | None = None,
+    ) -> VerificationDecision:
+        """Return whether the write committed remotely or can be replayed."""
 
 
 @dataclass(frozen=True)

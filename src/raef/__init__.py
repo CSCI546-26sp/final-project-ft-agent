@@ -13,7 +13,13 @@ from .adapters import (
     wrap_langchain_tool,
 )
 from .logging_service import LoggingService
-from .verifier import MockTargetVerifier, VerificationDecision, verify_mock_target_write
+from .verifier import MockTargetVerifier, VerificationDecision, WriteVerifier, verify_mock_target_write
+from .recovery.coordinator import (
+    DeterministicRecoveryCoordinator,
+    RecoveryActionResult,
+    RecoveryExecutionCase,
+    RecoveryRunResult,
+)
 from .txn_manager import (
     AmbiguousToolError,
     FunctionToolAdapter,
@@ -32,8 +38,13 @@ __all__ = [
     "TransactionResult",
     "LoggingService",
     "MockTargetVerifier",
+    "WriteVerifier",
     "VerificationDecision",
     "verify_mock_target_write",
+    "DeterministicRecoveryCoordinator",
+    "RecoveryExecutionCase",
+    "RecoveryActionResult",
+    "RecoveryRunResult",
     "with_logging_service",
     "ensure_run_started",
     "ToolPolicy",
