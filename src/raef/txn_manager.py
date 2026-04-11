@@ -124,7 +124,7 @@ class TransactionManager:
 
     def __init__(self, logging_service: LoggingService, *, dispatch_reads: bool = False) -> None:
         self.logging_service = logging_service
-        self.dispatch_reads = dispatch_reads
+        self.dispatch_reads = dispatch_reads # if the read only calls also assign a DISPATCHED state
 
     def execute_tool(
         self,

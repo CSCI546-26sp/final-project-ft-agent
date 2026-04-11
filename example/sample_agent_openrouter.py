@@ -7,8 +7,10 @@ python example/sample_agent_openrouter.py
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import timedelta
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 import time
@@ -23,10 +25,12 @@ if str(SRC_DIR) not in sys.path:
 
 import raef
 from raef.logging_service import LoggingService
+from raef.recovery.recovery.handler import RecoveryCoordinator
 from raef.tools import mock_agent
 from raef.tools.mock_target import IdempotencyMode, JsonKVStore, MockTargetService
+from raef.txn_manager import AmbiguousToolError, ToolAdapterProtocol, TransactionDisposition, TransactionManager
 
-OPENROUTER_API_KEY = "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"
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_MODELS = [
     "nvidia/nemotron-3-super-120b-a12b:free",
     "minimax/minimax-m2.5:free",
@@ -44,6 +48,7 @@ STABLE_USER_PROMPT = "Please buy me a ticket from LA to NY for 2026-05-14 09:00 
 MAX_STEPS = 8
 MODEL_RETRY_DELAY_SECONDS = 1.0
 LOGGER_NAME = "example.sample_agent_openrouter"
+SIMULATE_AMBIGUOUS_WRITE = os.getenv("RAEF_SIMULATE_AMBIGUOUS_WRITE", "").strip() == "1"
 
 
 def _configure_logger() -> logging.Logger:
@@ -84,6 +89,70 @@ def _short_json(value: Any) -> str:
     return rendered if len(rendered) <= 260 else rendered[:257] + "..."
 
 
+class OpenRouterToolAdapter(ToolAdapterProtocol):
+    """Transaction-manager adapter for the OpenRouter sample target."""
+
+    def __init__(
+        self,
+        target: MockTargetService,
+        *,
+        scenario: dict[str, Any],
+        simulate_ambiguous_write: bool = False,
+    ) -> None:
+        self.target = target
+        self.scenario = scenario
+        self.simulate_ambiguous_write = simulate_ambiguous_write
+        self._ambiguous_write_emitted = False
+
+    def invoke(
+        self,
+        *,
+        tool_name: str,
+        request_payload: dict[str, Any],
+        execution_id: str | None = None,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        del timeout_s
+        if tool_name == "query-state":
+            query_name, payload = _normalize_query_state_arguments(request_payload, scenario=self.scenario)
+            _cli_log(
+                f"[tool] normalized query-state query_name={query_name} payload={_short_json(payload)}",
+                level=logging.DEBUG,
+            )
+            return self.target.query_state(query_name=query_name, payload=payload)
+        if tool_name == "apply-action":
+            action_name, payload, resolved_execution_id = _normalize_apply_action_arguments(
+                request_payload,
+                fallback_execution_id=execution_id or "",
+                scenario=self.scenario,
+            )
+            payload = _validate_apply_action_payload(
+                action_name=action_name,
+                payload=payload,
+            )
+            _cli_log(
+                f"[tool] normalized apply-action action_name={action_name} execution_id={resolved_execution_id} payload={_short_json(payload)}",
+                level=logging.DEBUG,
+            )
+            result = self.target.apply_action(
+                action_name=action_name,
+                payload=payload,
+                execution_id=resolved_execution_id,
+            )
+            if self.simulate_ambiguous_write and not self._ambiguous_write_emitted:
+                self._ambiguous_write_emitted = True
+                raise AmbiguousToolError("write may have committed before the local process observed the response")
+            return {
+                **result,
+                "applied_action": {
+                    "action_name": action_name,
+                    "payload": payload,
+                    "execution_id": resolved_execution_id,
+                },
+            }
+        raise ValueError(f"unsupported tool name: {tool_name}")
+
+
 @raef.with_logging_service(data_root=RUNTIME_DIR, checkpoint_every_n_events=4)
 def run_sample_agent_openrouter(
     *,
@@ -113,11 +182,21 @@ def run_sample_agent_openrouter(
         JsonKVStore(TARGET_STORE_PATH),
         idempotency_mode=IdempotencyMode.IDEMPOTENT,
     )
+    coordinator = RecoveryCoordinator(logging_service, default_wait_seconds=0.25)
+    txn_manager = TransactionManager(logging_service)
+    adapter = OpenRouterToolAdapter(
+        target,
+        scenario=scenario,
+        simulate_ambiguous_write=SIMULATE_AMBIGUOUS_WRITE,
+    )
     agent = OpenRouterAgent(
         api_key=OPENROUTER_API_KEY,
         model_names=OPENROUTER_MODELS,
         scenario=scenario,
     )
+
+    execution_summaries: list[dict[str, Any]] = []
+    recovery_decisions: list[dict[str, Any]] = []
 
     messages = [
         mock_agent.ChatMessage(role="system", content=_build_system_prompt(scenario)),
@@ -145,7 +224,6 @@ def run_sample_agent_openrouter(
 
         if response.kind == mock_agent.DecisionKind.TOOL_CALL:
             assert response.tool_call is not None
-            execution_id = _resolve_execution_id(response.tool_call, step_index, run_id=run_id)
             llm_output = response.raw_output or _response_to_json(response)
             assistant_message = response.tool_call.rationale or f"Calling {response.tool_call.name}"
             _cli_log(
@@ -161,50 +239,77 @@ def run_sample_agent_openrouter(
                     "decision_kind": response.kind.value,
                 },
             )
-            logging_service.record_tool_intent(
+
+            txn_result = txn_manager.execute_tool(
                 run_id=run_id,
                 plan_item_id=plan_item_id,
-                execution_id=execution_id,
                 tool_name=response.tool_call.name,
-                operation_type=response.tool_call.operation_type.value,
                 request_payload=response.tool_call.arguments,
-            )
-            logging_service.record_tool_dispatch(run_id=run_id, execution_id=execution_id)
-            tool_result = _execute_tool_call(target, response.tool_call, execution_id=execution_id, scenario=scenario)
-            logging_service.record_tool_result(
-                run_id=run_id,
-                execution_id=execution_id,
-                result_status="ok",
-                response_payload=tool_result,
-                tool_name=response.tool_call.name,
                 operation_type=response.tool_call.operation_type.value,
-                request_payload=response.tool_call.arguments,
-                plan_item_id=plan_item_id,
+                adapter=adapter,
+                idempotency_supported=response.tool_call.operation_type == mock_agent.OperationType.WRITE,
             )
+            execution_summary = {
+                "execution_id": txn_result.execution_id,
+                "tool_name": response.tool_call.name,
+                "disposition": txn_result.disposition.value,
+                "execution_status": txn_result.execution_status.value,
+                "result_status": txn_result.result_status.value,
+            }
+            execution_summaries.append(execution_summary)
+
+            messages.append(mock_agent.ChatMessage(role="assistant", content=llm_output))
+
+            if txn_result.disposition == TransactionDisposition.FAILED:
+                raise txn_result.exception or RuntimeError(
+                    f"tool execution failed for execution_id={txn_result.execution_id}"
+                )
+
+            if txn_result.disposition == TransactionDisposition.PENDING_RECOVERY:
+                record = logging_service.get_external_result(txn_result.execution_id)
+                now = None
+                if record is not None:
+                    now = record.updated_at + timedelta(seconds=1)
+                decisions = coordinator.recover_run(run_id, now=now)
+                recovery_decisions.extend(
+                    {
+                        "execution_id": decision.execution_id,
+                        "action": decision.action.value,
+                        "reason": decision.reason,
+                        "execution_status": decision.execution_status.value if decision.execution_status else None,
+                    }
+                    for decision in decisions
+                )
+                _cli_log(
+                    f"[step {step_index}] pending_recovery execution_id={txn_result.execution_id} "
+                    f"recovery={[d.action.value for d in decisions]}"
+                )
+            else:
+                decisions = coordinator.recover_run(run_id)
+                recovery_decisions.extend(
+                    {
+                        "execution_id": decision.execution_id,
+                        "action": decision.action.value,
+                        "reason": decision.reason,
+                        "execution_status": decision.execution_status.value if decision.execution_status else None,
+                    }
+                    for decision in decisions
+                )
+                tool_content = json.dumps(txn_result.response_payload, sort_keys=True)
+                messages.append(
+                    mock_agent.ChatMessage(
+                        role="tool",
+                        name=response.tool_call.name,
+                        tool_call_id=txn_result.execution_id,
+                        content=tool_content,
+                    )
+                )
+                _cli_log(f"[step {step_index}] tool_result={_short_json(txn_result.response_payload)}")
+
             logging_service.advance_plan_item(
                 run_id=run_id,
                 plan_item_id=plan_item_id,
                 new_status="done",
-            )
-            _cli_log(f"[step {step_index}] tool_result={_short_json(tool_result)}")
-
-            messages.append(mock_agent.ChatMessage(role="assistant", content=llm_output))
-            tool_content = json.dumps(tool_result, sort_keys=True)
-            messages.append(
-                mock_agent.ChatMessage(
-                    role="tool",
-                    name=response.tool_call.name,
-                    tool_call_id=execution_id,
-                    content=tool_content,
-                )
-            )
-            logging_service.record_context_message(
-                run_id=run_id,
-                role="tool",
-                name=response.tool_call.name,
-                tool_call_id=execution_id,
-                content=tool_content,
-                meta={"execution_id": execution_id},
             )
             continue
 
@@ -233,9 +338,9 @@ def run_sample_agent_openrouter(
             "final_answer": response.final.answer,
             "checkpoint": checkpoint.to_dict() if checkpoint is not None else None,
             "bundle": logging_service.get_recovery_bundle(run_id),
+            "executions": execution_summaries,
+            "recovery_decisions": recovery_decisions,
         }
-        result["validation"] = _validate_run_outputs(result=result, scenario=scenario)
-        _log_validation(result["validation"])
         return result
 
     raise RuntimeError(f"agent did not return a final answer within {MAX_STEPS} steps")
@@ -451,6 +556,12 @@ def _parse_model_response(
     raw_output: str,
 ) -> mock_agent.AgentTurnResponse:
     kind = payload.get("kind")
+    if not isinstance(kind, str) or not kind.strip():
+        if isinstance(payload.get("tool_call"), dict):
+            kind = mock_agent.DecisionKind.TOOL_CALL.value
+        elif isinstance(payload.get("final"), dict) or isinstance(payload.get("answer"), str):
+            kind = mock_agent.DecisionKind.FINAL.value
+
     if kind == mock_agent.DecisionKind.TOOL_CALL.value:
         tool_call = payload.get("tool_call")
         if not isinstance(tool_call, dict):
@@ -645,6 +756,7 @@ def _normalize_query_state_arguments(
     *,
     scenario: dict[str, Any],
 ) -> tuple[str, dict[str, Any]]:
+    del scenario
     raw_query_name_text = str(arguments.get("query_name", "")).strip()
     raw_query_name = raw_query_name_text.lower()
     payload = dict(arguments.get("payload", {})) if isinstance(arguments.get("payload"), dict) else {}
@@ -673,12 +785,6 @@ def _normalize_query_state_arguments(
     elif raw_query_name in {"list", "list_values", "list_state", "list_flights", "search_flights", "available_flights"}:
         payload.setdefault("prefix", "flights/")
         raw_query_name = "list_keys"
-    elif raw_query_name in {"get_order", "check_order", "confirm_order", "order_status"}:
-        if "key" not in payload:
-            expected_key, _ = _expected_write_payload(scenario)
-            if expected_key is not None:
-                payload["key"] = expected_key
-        raw_query_name = "get_value"
     elif raw_query_name not in {"get_value", "list_keys", "dump_state"}:
         if "key" in payload:
             raw_query_name = "get_value"
@@ -686,20 +792,6 @@ def _normalize_query_state_arguments(
             raw_query_name = "list_keys"
         else:
             raw_query_name = "dump_state"
-
-    expected_key, _ = _expected_write_payload(scenario)
-    if isinstance(expected_key, str):
-        current_key = payload.get("key")
-        if isinstance(current_key, str):
-            lowered = current_key.lower()
-            if lowered.startswith("order/") or lowered == "order":
-                payload["key"] = expected_key
-
-        current_prefix = payload.get("prefix")
-        if isinstance(current_prefix, str):
-            lowered_prefix = current_prefix.lower()
-            if lowered_prefix in {"order/", "order", "orders"}:
-                payload["prefix"] = "orders/"
 
     return raw_query_name, payload
 
@@ -710,6 +802,7 @@ def _normalize_apply_action_arguments(
     fallback_execution_id: str,
     scenario: dict[str, Any],
 ) -> tuple[str, dict[str, Any], str]:
+    del scenario
     raw_action_name = str(arguments.get("action_name", "")).strip().lower()
     payload = dict(arguments.get("payload", {})) if isinstance(arguments.get("payload"), dict) else {}
 
@@ -740,20 +833,6 @@ def _normalize_apply_action_arguments(
     if raw_action_name in {"increment", "add"}:
         return "increment_value", payload, resolved_execution_id
 
-    expected_key, expected_value = _expected_write_payload(scenario)
-    if expected_key is not None and (
-        raw_action_name.startswith("book")
-        or raw_action_name.startswith("order")
-        or raw_action_name.startswith("purchase")
-        or raw_action_name.startswith("reserve")
-        or raw_action_name.startswith("ticket")
-    ):
-        payload.setdefault("key", expected_key)
-        if expected_value is not None:
-            for key, value in expected_value.items():
-                payload.setdefault(key, value)
-        return "set_value", payload, resolved_execution_id
-
     if "value" in payload:
         return "set_value", payload, resolved_execution_id
     if "delta" in payload:
@@ -761,158 +840,31 @@ def _normalize_apply_action_arguments(
     return "set_value", payload, resolved_execution_id
 
 
-def _finalize_apply_action_payload(
-    target: MockTargetService,
+def _validate_apply_action_payload(
     *,
     action_name: str,
     payload: dict[str, Any],
-    original_arguments: dict[str, Any],
-    scenario: dict[str, Any],
 ) -> dict[str, Any]:
-    if action_name != "set_value":
-        return payload
-
     normalized = dict(payload)
-    expected_key, expected_value = _expected_write_payload(scenario)
+    key = normalized.get("key")
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError(f"apply-action {action_name} requires payload.key to be a non-empty string")
 
-    if "key" not in normalized or not isinstance(normalized.get("key"), str) or not normalized.get("key"):
-        if isinstance(original_arguments.get("key"), str) and original_arguments["key"]:
-            normalized["key"] = original_arguments["key"]
-        elif isinstance(normalized.get("order_id"), str):
-            normalized["key"] = f"orders/{normalized['order_id']}"
-        elif expected_key is not None:
-            normalized["key"] = expected_key
+    if action_name == "set_value":
+        if "value" not in normalized:
+            raise ValueError("apply-action set_value requires payload.value; the adapter no longer invents one")
+        return normalized
 
-    if isinstance(expected_key, str) and isinstance(normalized.get("key"), str):
-        lowered = normalized["key"].lower()
-        if normalized["key"] not in {expected_key} and ("order" in lowered or lowered == "orders"):
-            normalized["key"] = expected_key
+    if action_name == "increment_value":
+        delta = normalized.get("delta", 1)
+        if not isinstance(delta, (int, float)):
+            raise ValueError("apply-action increment_value requires payload.delta to be numeric when provided")
+        return normalized
 
-    if "value" not in normalized:
-        order_value: dict[str, Any] = {}
-        if expected_value is not None:
-            order_value.update(expected_value)
+    if action_name == "delete_value":
+        return normalized
 
-        for source in [original_arguments, normalized]:
-            for key in ["order_id", "flight_no", "from", "to", "departure_time", "status"]:
-                if key in source and source[key] is not None:
-                    order_value[key] = source[key]
-
-        flight_no = order_value.get("flight_no")
-        if isinstance(flight_no, str):
-            flight_record = target.query_state("get_value", {"key": f"flights/{flight_no}"}).get("result")
-            if isinstance(flight_record, dict):
-                order_value.setdefault("from", flight_record.get("from"))
-                order_value.setdefault("to", flight_record.get("to"))
-                order_value.setdefault("departure_time", flight_record.get("departure_time"))
-
-        if not order_value and expected_value is not None:
-            order_value.update(expected_value)
-
-        if isinstance(normalized.get("state"), str):
-            order_value.setdefault("status", normalized["state"])
-        order_value.setdefault("status", "ordered")
-
-        normalized["value"] = order_value if order_value else (expected_value or {"status": "ordered"})
-
-    if isinstance(normalized.get("value"), dict) and expected_value is not None:
-        merged_value = dict(expected_value)
-        merged_value.update(normalized["value"])
-        merged_value.setdefault("status", expected_value.get("status", "ordered"))
-        normalized["value"] = merged_value
-
-    return normalized
-
-
-def _validate_run_outputs(*, result: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:
-    bundle = result.get("bundle", {})
-    planner_state = bundle.get("planner_state", {})
-    external_results = bundle.get("external_results", [])
-    target_payload = json.loads(TARGET_STORE_PATH.read_text(encoding="utf-8")) if TARGET_STORE_PATH.exists() else {}
-    debug_log_text = DEBUG_LOG_PATH.read_text(encoding="utf-8") if DEBUG_LOG_PATH.exists() else ""
-    expected_key, expected_value = _expected_write_payload(scenario)
-    domain_state = target_payload.get("domain_state", {}) if isinstance(target_payload, dict) else {}
-    actual_order = domain_state.get(expected_key) if isinstance(domain_state, dict) and expected_key is not None else None
-
-    expected_core = expected_value or {}
-    actual_order_dict = actual_order if isinstance(actual_order, dict) else {}
-    core_fields_ok = all(actual_order_dict.get(key) == expected_core.get(key) for key in ["order_id", "flight_no", "from", "to", "departure_time"])
-    acceptable_status = actual_order_dict.get("status") in {"ordered", "confirmed"}
-    has_list_flights = any(
-        isinstance(item, dict)
-        and item.get("tool_name") == "query-state"
-        and item.get("request_payload", {}).get("query_name") == "list_keys"
-        and item.get("request_payload", {}).get("payload", {}).get("prefix") == "flights/"
-        for item in external_results
-    )
-    has_write_order = any(
-        isinstance(item, dict)
-        and item.get("tool_name") == "apply-action"
-        and item.get("result_status") == "ok"
-        for item in external_results
-    )
-    has_confirmed_order_read = any(
-        isinstance(item, dict)
-        and item.get("tool_name") == "query-state"
-        and isinstance(item.get("response_payload", {}).get("result"), dict)
-        and item.get("response_payload", {}).get("result", {}).get("order_id") == "order-1001"
-        for item in external_results
-    )
-
-    checks = [
-        {
-            "name": "debug_log_exists",
-            "ok": DEBUG_LOG_PATH.exists(),
-            "details": str(DEBUG_LOG_PATH),
-        },
-        {
-            "name": "debug_log_has_step_traces",
-            "ok": all(token in debug_log_text for token in ["[step 0]", "[step 1]", "[step 2]", "[llm] trying model="]),
-            "details": "contains expected step and llm markers",
-        },
-        {
-            "name": "runtime_artifacts_exist",
-            "ok": all(path.exists() for path in [DEBUG_LOG_PATH, RUNTIME_DIR / "runtime.sqlite", TARGET_STORE_PATH]),
-            "details": "debug log, sqlite runtime, and target store files exist",
-        },
-        {
-            "name": "planner_all_done",
-            "ok": all(item.get("status") == "done" for item in planner_state.get("items", [])),
-            "details": "all planner items are done",
-        },
-        {
-            "name": "tool_flow_contains_expected_core_steps",
-            "ok": has_list_flights and has_write_order and has_confirmed_order_read,
-            "details": f"list_flights={has_list_flights} write_order={has_write_order} confirmed_read={has_confirmed_order_read} observed={len(external_results)}",
-        },
-        {
-            "name": "saved_order_matches_expected_core_fields",
-            "ok": core_fields_ok and acceptable_status,
-            "details": _short_json(actual_order),
-        },
-        {
-            "name": "final_answer_mentions_order_id",
-            "ok": isinstance(result.get("final_answer"), str) and "order-1001" in result["final_answer"],
-            "details": result.get("final_answer", ""),
-        },
-    ]
-
-    return {
-        "ok": all(check["ok"] for check in checks),
-        "checks": checks,
-        "debug_log_path": str(DEBUG_LOG_PATH),
-        "runtime_dir": str(RUNTIME_DIR),
-        "expected_order_key": expected_key,
-        "expected_order_value": expected_value,
-        "actual_order_value": actual_order,
-    }
-
-
-def _log_validation(validation: dict[str, Any]) -> None:
-    _cli_log(f"[validation] overall_ok={validation.get('ok')}")
-    for check in validation.get("checks", []):
-        status = "ok" if check.get("ok") else "fail"
-        _cli_log(f"[validation] {status} {check.get('name')}: {check.get('details')}")
+    raise ValueError(f"unsupported apply-action name: {action_name}")
 
 
 def _response_to_json(response: mock_agent.AgentTurnResponse) -> str:

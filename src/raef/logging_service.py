@@ -146,8 +146,9 @@ class LoggingService:
         self._run_locks: dict[str, threading.RLock] = {}
         self._run_locks_guard = threading.Lock()
 
+    # Builds a LoggingService rooted at a specific local folder
     @classmethod
-    def with_data_root(
+    def with_data_root( 
         cls,
         data_root: Path,
         *,
