@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import time
 
 from raef.adapters.langchain_adaptor import ToolPolicy, build_execution_id, wrap_langchain_tool
 from raef.logging_service import LoggingService
 from raef.models import ExecutionStatus
 from raef.recovery.common import RecoveryAction
+from raef.recovery.health.file_checker import FileHealthChecker
 from raef.recovery.monitor.pulse_monitor import PulseMonitor
 from raef.recovery.recovery.handler import RecoveryCoordinator
 
@@ -242,3 +244,31 @@ def test_pulse_monitor_respects_cooldown_and_avoids_repeated_recovery_calls() ->
     monitor.run(max_loops=5)
 
     assert handler.calls == 1
+
+
+def test_file_health_checker_probe_mode() -> None:
+    checker = FileHealthChecker(probe_fn=lambda: True)
+    assert checker.is_alive() is True
+
+    checker_fail = FileHealthChecker(probe_fn=lambda: False)
+    assert checker_fail.is_alive() is False
+
+
+def test_file_health_checker_heartbeat_file_mode(tmp_path) -> None:
+    heartbeat = tmp_path / "runner.heartbeat"
+    heartbeat.write_text("ok", encoding="utf-8")
+
+    checker = FileHealthChecker(
+        heartbeat_file=heartbeat,
+        stale_after_seconds=2.0,
+        clock_fn=lambda: time.time(),
+    )
+    assert checker.is_alive() is True
+
+    stale_time = heartbeat.stat().st_mtime + 10
+    stale_checker = FileHealthChecker(
+        heartbeat_file=heartbeat,
+        stale_after_seconds=2.0,
+        clock_fn=lambda: stale_time,
+    )
+    assert stale_checker.is_alive() is False
