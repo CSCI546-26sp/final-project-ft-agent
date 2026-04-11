@@ -7,9 +7,30 @@ and inspect.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
-from raef.recovery.common import MockStore, RequestRecord, RequestStatus
+
+class RequestStatus(Enum):
+    NOT_SENT = "not_sent"
+    IN_STEP = "in_step"
+    REPLIED = "replied"
+
+
+@dataclass(frozen=True)
+class RequestRecord:
+    request_id: str
+    status: RequestStatus
+    payload: dict[str, Any]
+
+
+class MockStore:
+    def __init__(self) -> None:
+        self.data: dict[str, Any] = {}
+
+    def load_requests(self):
+        return self.data.get("requests", [])
 
 
 class MockStoreMod(MockStore):

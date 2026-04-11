@@ -106,36 +106,3 @@ def _parse_positive_float(raw: Any) -> float | None:
             return None
         return value if value > 0 else None
     return None
-
-
-# Legacy mock-only models kept for compatibility with older tests/examples.
-class RequestStatus(Enum):
-    NOT_SENT = "not_sent"
-    IN_STEP = "in_step"
-    REPLIED = "replied"
-
-
-@dataclass
-class RequestRecord:
-    request_id: str
-    status: RequestStatus
-    payload: dict[str, Any]
-
-
-class MockStore:
-    def __init__(self) -> None:
-        self.data: dict[str, Any] = {}
-
-    def load_requests(self):
-        return self.data.get("requests", [])
-
-
-class MockAgent:
-    def __init__(self) -> None:
-        self.data: dict[str, Any] = {}
-
-    def write_request(self, req: RequestRecord) -> None:
-        self.data["requests"] = self.data.get("requests", []) + [req]
-
-    def load_requests(self):
-        return self.data.get("requests", [])

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
 
 from ...agent_state import ExternalResultRecord
 from ...models import ExecutionStatus
@@ -10,27 +9,15 @@ from ..common import (
     DEFAULT_WAIT_SECONDS,
     RecoveryAction,
     RecoveryDecision,
-    RequestRecord,
-    RequestStatus,
     is_committed_status,
     resolve_wait_deadline,
 )
 
 
-class RecoveryStrategy(Protocol):
-    def decide(
-        self,
-        *,
-        run_id: str,
-        execution_id: str,
-        record: ExternalResultRecord,
-        now: datetime,
-    ) -> RecoveryDecision:
-        """Generate recovery decision for one external result record."""
-
-
 @dataclass(slots=True)
 class RuntimeRecoveryStrategy:
+    """Runtime decision engine for one recovered execution record."""
+
     default_wait_seconds: float = DEFAULT_WAIT_SECONDS
 
     def decide(
@@ -112,43 +99,3 @@ class RuntimeRecoveryStrategy:
             reason=f"unhandled status={status.value}",
             execution_status=status,
         )
-
-
-# Legacy mock strategies kept for backward compatibility.
-class LegacyRecoveryStrategy:
-    def recover(self, agent, req: RequestRecord) -> None:
-        raise NotImplementedError
-
-
-class NotSentRecoveryStrategy(LegacyRecoveryStrategy):
-    def recover(self, agent, req: RequestRecord) -> None:
-        agent.write_request(req)
-
-
-class RepliedRecoveryStrategy(LegacyRecoveryStrategy):
-    def recover(self, agent, req: RequestRecord) -> None:
-        agent.write_request(req)
-
-
-class InStepRecoveryStrategy(LegacyRecoveryStrategy):
-    def recover(self, agent, req: RequestRecord) -> None:
-        agent.write_request(req)
-
-
-class StrategyFactory:
-    """Factory for both runtime and legacy strategy usage."""
-
-    def __init__(self, *, default_wait_seconds: float = DEFAULT_WAIT_SECONDS) -> None:
-        self._runtime = RuntimeRecoveryStrategy(default_wait_seconds=default_wait_seconds)
-
-    def build_runtime(self) -> RuntimeRecoveryStrategy:
-        return self._runtime
-
-    def get_strategy(self, status: RequestStatus) -> LegacyRecoveryStrategy:
-        if status == RequestStatus.NOT_SENT:
-            return NotSentRecoveryStrategy()
-        if status == RequestStatus.IN_STEP:
-            return InStepRecoveryStrategy()
-        if status == RequestStatus.REPLIED:
-            return RepliedRecoveryStrategy()
-        raise ValueError(f"unknown status: {status}")

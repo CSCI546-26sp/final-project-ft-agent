@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 import sys
 from typing import Any, Literal, Protocol, Sequence
-from raef.recovery.common import RequestRecord, RequestStatus
 
 
 class OperationType(str, Enum):
@@ -31,6 +30,19 @@ class DecisionKind(str, Enum):
 
 
 MessageRole = Literal["system", "user", "assistant", "tool"]
+
+
+class RequestStatus(Enum):
+    NOT_SENT = "not_sent"
+    IN_STEP = "in_step"
+    REPLIED = "replied"
+
+
+@dataclass(frozen=True)
+class RequestRecord:
+    request_id: str
+    status: RequestStatus
+    payload: dict[str, Any]
 
 
 @dataclass(frozen=True)
