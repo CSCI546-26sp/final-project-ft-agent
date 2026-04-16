@@ -11,6 +11,7 @@ from raef.models import ExecutionStatus
 from raef.recovery.common import RecoveryAction
 from raef.recovery.health.file_checker import FileHealthChecker
 from raef.recovery.monitor.pulse_monitor import PulseMonitor
+from raef.recovery.recovery.check_helper import recover_with_check_api
 from raef.recovery.recovery.handler import RecoveryCoordinator
 
 
@@ -272,3 +273,53 @@ def test_file_health_checker_heartbeat_file_mode(tmp_path) -> None:
         clock_fn=lambda: stale_time,
     )
     assert stale_checker.is_alive() is False
+
+
+def test_recover_with_check_api_reuses_found_result() -> None:
+    request = {"execution_id": "exec-check-hit-1", "payload": {"k": "v"}}
+    captured_payload = {}
+
+    def call_check_api(payload: dict[str, object]) -> dict[str, object]:
+        captured_payload.update(payload)
+        return {
+            "found": True,
+            "record": {
+                "receipt": {"execution_id": "exec-check-hit-1", "status": "committed"},
+            },
+        }
+
+    result = recover_with_check_api(
+        request=request,
+        check_request_payload={"scope": "write_status"},
+        call_check_api=call_check_api,
+    )
+
+    assert captured_payload["execution_id"] == "exec-check-hit-1"
+    assert captured_payload["scope"] == "write_status"
+    assert result.should_retry is False
+    assert result.found_previous_result is True
+    assert result.recovered_response_payload == {"execution_id": "exec-check-hit-1", "status": "committed"}
+
+
+def test_recover_with_check_api_returns_retry_when_not_found() -> None:
+    result = recover_with_check_api(
+        request={"execution_id": "exec-check-miss-1"},
+        check_request_payload={"query": "status"},
+        call_check_api=lambda _payload: {"found": False, "record": None},
+    )
+
+    assert result.should_retry is True
+    assert result.found_previous_result is False
+    assert result.recovered_response_payload is None
+
+
+def test_recover_with_check_api_returns_retry_when_check_call_fails() -> None:
+    result = recover_with_check_api(
+        request={"execution_id": "exec-check-error-1"},
+        check_request_payload={"query": "status"},
+        call_check_api=lambda _payload: (_ for _ in ()).throw(RuntimeError("temporary network error")),
+    )
+
+    assert result.should_retry is True
+    assert result.found_previous_result is False
+    assert "check api call failed" in result.reason
