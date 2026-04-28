@@ -24,6 +24,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 import raef
+from raef.evaluation import EvaluationRecorder
 from raef.logging_service import LoggingService
 from raef.recovery.recovery.handler import RecoveryCoordinator
 from raef.tools import mock_agent
@@ -134,6 +135,7 @@ def run_sample_agent_openrouter_mock(
     txn_manager = TransactionManager(logging_service)
     adapter = ReplayToolAdapter(target, simulate_ambiguous_write=SIMULATE_AMBIGUOUS_WRITE)
     agent = mock_agent.ScriptedMockAgent(script=script)
+    evaluator = EvaluationRecorder(logging_service)
 
     execution_summaries: list[dict[str, Any]] = []
     recovery_decisions: list[dict[str, Any]] = []
@@ -142,99 +144,118 @@ def run_sample_agent_openrouter_mock(
     messages = [mock_agent.ChatMessage(**message) for message in initial_messages]
 
     for step_index in range(len(script)):
-        response = agent.generate_turn(
-            mock_agent.AgentTurnRequest(
-                messages=messages,
-                available_tools=[],
-                context=mock_agent.AgentContext(run_id=run_id, step_index=step_index),
-            )
-        )
-
         plan_item_id = f"step_{min(step_index, len(plan_items) - 1)}"
-
-        if response.kind == mock_agent.DecisionKind.TOOL_CALL:
-            assert response.tool_call is not None
-            llm_output = response.raw_output or _response_to_json(response)
-            assistant_message = response.tool_call.rationale or f"Calling {response.tool_call.name}"
-            logging_service.record_llm_turn(
-                run_id=run_id,
-                plan_item_id=plan_item_id,
-                llm_output=llm_output,
-                assistant_message=assistant_message,
-                assistant_meta={"model_name": response.model_name, "decision_kind": response.kind.value},
-            )
-
-            txn_result = txn_manager.execute_tool(
-                run_id=run_id,
-                plan_item_id=plan_item_id,
-                tool_name=response.tool_call.name,
-                request_payload=dict(response.tool_call.arguments),
-                operation_type=response.tool_call.operation_type.value,
-                adapter=adapter,
-                idempotency_supported=response.tool_call.operation_type == mock_agent.OperationType.WRITE,
-            )
-            execution_summaries.append(
-                {
-                    "execution_id": txn_result.execution_id,
-                    "tool_name": response.tool_call.name,
-                    "disposition": txn_result.disposition.value,
-                    "execution_status": txn_result.execution_status.value,
-                    "result_status": txn_result.result_status.value,
-                }
-            )
-
-            if txn_result.disposition == TransactionDisposition.FAILED:
-                raise txn_result.exception or RuntimeError(
-                    f"tool execution failed for execution_id={txn_result.execution_id}"
-                )
-
-            messages.append(mock_agent.ChatMessage(role="assistant", content=llm_output))
-
-            if txn_result.disposition == TransactionDisposition.PENDING_RECOVERY:
-                record = logging_service.get_external_result(txn_result.execution_id)
-                now = record.updated_at + timedelta(seconds=1) if record is not None else None
-                decisions = coordinator.recover_run(run_id, now=now)
-                recovery_decisions.extend(_decision_dicts(decisions))
-                trace.append(
-                    f"[step {step_index}] {response.tool_call.name} pending_recovery -> "
-                    f"execution_id={txn_result.execution_id} recovery={[d.action.value for d in decisions]}"
-                )
-            else:
-                decisions = coordinator.recover_run(run_id)
-                recovery_decisions.extend(_decision_dicts(decisions))
-                tool_content = json.dumps(txn_result.response_payload, sort_keys=True)
-                messages.append(
-                    mock_agent.ChatMessage(
-                        role="tool",
-                        name=response.tool_call.name,
-                        tool_call_id=txn_result.execution_id,
-                        content=tool_content,
+        with evaluator.time_step(
+            run_id=run_id,
+            step_index=step_index,
+            plan_item_id=plan_item_id,
+            metadata={"script_length": len(script)},
+        ) as step_span:
+            with evaluator.time_phase(phase="llm_generate", parent_step=step_span):
+                response = agent.generate_turn(
+                    mock_agent.AgentTurnRequest(
+                        messages=messages,
+                        available_tools=[],
+                        context=mock_agent.AgentContext(run_id=run_id, step_index=step_index),
                     )
                 )
-                trace.append(
-                    f"[step {step_index}] {response.tool_call.name} -> {json.dumps(txn_result.response_payload, sort_keys=True)}"
+
+            if response.kind == mock_agent.DecisionKind.TOOL_CALL:
+                assert response.tool_call is not None
+                llm_output = response.raw_output or _response_to_json(response)
+                assistant_message = response.tool_call.rationale or f"Calling {response.tool_call.name}"
+                with evaluator.time_phase(phase="record_llm_turn", parent_step=step_span):
+                    logging_service.record_llm_turn(
+                        run_id=run_id,
+                        plan_item_id=plan_item_id,
+                        llm_output=llm_output,
+                        assistant_message=assistant_message,
+                        assistant_meta={"model_name": response.model_name, "decision_kind": response.kind.value},
+                    )
+
+                with evaluator.time_phase(
+                    phase="tool_transaction",
+                    parent_step=step_span,
+                    metadata={"tool_name": response.tool_call.name},
+                ):
+                    txn_result = txn_manager.execute_tool(
+                        run_id=run_id,
+                        plan_item_id=plan_item_id,
+                        tool_name=response.tool_call.name,
+                        request_payload=dict(response.tool_call.arguments),
+                        operation_type=response.tool_call.operation_type.value,
+                        adapter=adapter,
+                        idempotency_supported=response.tool_call.operation_type == mock_agent.OperationType.WRITE,
+                    )
+                execution_summaries.append(
+                    {
+                        "execution_id": txn_result.execution_id,
+                        "tool_name": response.tool_call.name,
+                        "disposition": txn_result.disposition.value,
+                        "execution_status": txn_result.execution_status.value,
+                        "result_status": txn_result.result_status.value,
+                    }
                 )
 
-            logging_service.advance_plan_item(run_id=run_id, plan_item_id=plan_item_id, new_status="done")
-            continue
+                if txn_result.disposition == TransactionDisposition.FAILED:
+                    raise txn_result.exception or RuntimeError(
+                        f"tool execution failed for execution_id={txn_result.execution_id}"
+                    )
 
-        assert response.final is not None
-        logging_service.record_context_message(
-            run_id=run_id,
-            role="assistant",
-            content=response.final.answer,
-            meta={"stop_reason": response.final.stop_reason, "model_name": response.model_name},
-        )
-        logging_service.advance_plan_item(run_id=run_id, plan_item_id=plan_item_id, new_status="done")
-        trace.append(f"[final] {response.final.answer}")
+                messages.append(mock_agent.ChatMessage(role="assistant", content=llm_output))
+
+                if txn_result.disposition == TransactionDisposition.PENDING_RECOVERY:
+                    record = logging_service.get_external_result(txn_result.execution_id)
+                    now = record.updated_at + timedelta(seconds=1) if record is not None else None
+                    with evaluator.time_phase(phase="recovery", parent_step=step_span):
+                        decisions = coordinator.recover_run(run_id, now=now)
+                    recovery_decisions.extend(_decision_dicts(decisions))
+                    trace.append(
+                        f"[step {step_index}] {response.tool_call.name} pending_recovery -> "
+                        f"execution_id={txn_result.execution_id} recovery={[d.action.value for d in decisions]}"
+                    )
+                else:
+                    with evaluator.time_phase(phase="recovery", parent_step=step_span):
+                        decisions = coordinator.recover_run(run_id)
+                    recovery_decisions.extend(_decision_dicts(decisions))
+                    tool_content = json.dumps(txn_result.response_payload, sort_keys=True)
+                    messages.append(
+                        mock_agent.ChatMessage(
+                            role="tool",
+                            name=response.tool_call.name,
+                            tool_call_id=txn_result.execution_id,
+                            content=tool_content,
+                        )
+                    )
+                    trace.append(
+                        f"[step {step_index}] {response.tool_call.name} -> {json.dumps(txn_result.response_payload, sort_keys=True)}"
+                    )
+
+                with evaluator.time_phase(phase="advance_plan_item", parent_step=step_span):
+                    logging_service.advance_plan_item(run_id=run_id, plan_item_id=plan_item_id, new_status="done")
+                continue
+
+            assert response.final is not None
+            with evaluator.time_phase(phase="record_final_message", parent_step=step_span):
+                logging_service.record_context_message(
+                    run_id=run_id,
+                    role="assistant",
+                    content=response.final.answer,
+                    meta={"stop_reason": response.final.stop_reason, "model_name": response.model_name},
+                )
+            with evaluator.time_phase(phase="advance_plan_item", parent_step=step_span):
+                logging_service.advance_plan_item(run_id=run_id, plan_item_id=plan_item_id, new_status="done")
+            trace.append(f"[final] {response.final.answer}")
 
     checkpoint = logging_service.checkpoint(run_id)
     bundle = logging_service.get_recovery_bundle(run_id)
+    evaluation_report = evaluator.build_report(run_id)
     return {
         "run_id": run_id,
         "source_soft_log": str(_resolve_soft_log_path(soft_log_path)),
         "checkpoint": checkpoint.to_dict() if checkpoint is not None else None,
         "bundle": bundle,
+        "evaluation_report": evaluation_report,
         "executions": execution_summaries,
         "recovery_decisions": recovery_decisions,
         "trace": trace,

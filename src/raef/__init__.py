@@ -14,6 +14,7 @@ from .adapters import (
 )
 from .logging_service import LoggingService
 from .recovery.recovery.check_helper import CheckRecoveryResult, recover_with_check_api
+from .evaluation import EvaluationRecorder, EvaluationSpanHandle, build_evaluation_report
 from .verifier import MockTargetVerifier, VerificationDecision, verify_mock_target_write
 from .txn_manager import (
     AmbiguousToolError,
@@ -33,6 +34,9 @@ __all__ = [
     "TransactionResult",
     "LoggingService",
     "CheckRecoveryResult",
+    "EvaluationRecorder",
+    "EvaluationSpanHandle",
+    "build_evaluation_report",
     "MockTargetVerifier",
     "VerificationDecision",
     "verify_mock_target_write",
