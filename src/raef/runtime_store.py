@@ -162,6 +162,30 @@ class SQLiteRuntimeStore:
 
                     CREATE INDEX IF NOT EXISTS idx_wal_checkpoints_run_type
                     ON wal_checkpoints(run_id, snapshot_type, seq_id);
+
+                    CREATE TABLE IF NOT EXISTS evaluation_spans (
+                        span_id TEXT PRIMARY KEY,
+                        run_id TEXT NOT NULL,
+                        step_index INTEGER,
+                        plan_item_id TEXT,
+                        attempt_no INTEGER NOT NULL,
+                        phase TEXT NOT NULL,
+                        parent_span_id TEXT,
+                        status TEXT NOT NULL,
+                        started_at TEXT NOT NULL,
+                        finished_at TEXT,
+                        duration_ms REAL,
+                        metadata_json TEXT NOT NULL,
+                        error_message TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_evaluation_spans_run_step_attempt
+                    ON evaluation_spans(run_id, step_index, plan_item_id, attempt_no, started_at);
+
+                    CREATE INDEX IF NOT EXISTS idx_evaluation_spans_parent
+                    ON evaluation_spans(parent_span_id, started_at);
                     """
                 )
 
@@ -715,6 +739,199 @@ class SQLiteRuntimeStore:
             created_at=parse_datetime(row[5]),
         )
 
+    def next_evaluation_attempt_no(
+        self,
+        run_id: str,
+        *,
+        step_index: int,
+        plan_item_id: str | None,
+    ) -> int:
+        run_id = require_non_empty_str(run_id, "run_id")
+        if not isinstance(step_index, int) or step_index < 0:
+            raise ValueError("step_index must be a non-negative integer")
+
+        conn, owned = self._borrow_connection()
+        try:
+            if plan_item_id is None:
+                row = conn.execute(
+                    """
+                    SELECT MAX(attempt_no)
+                    FROM evaluation_spans
+                    WHERE run_id = ? AND step_index = ? AND plan_item_id IS NULL AND phase = 'step_total'
+                    """,
+                    (run_id, step_index),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    SELECT MAX(attempt_no)
+                    FROM evaluation_spans
+                    WHERE run_id = ? AND step_index = ? AND plan_item_id = ? AND phase = 'step_total'
+                    """,
+                    (run_id, step_index, plan_item_id),
+                ).fetchone()
+        finally:
+            if owned:
+                conn.close()
+
+        current = 0 if row is None or row[0] is None else int(row[0])
+        return current + 1
+
+    def start_evaluation_span(
+        self,
+        *,
+        run_id: str,
+        step_index: int | None,
+        plan_item_id: str | None,
+        attempt_no: int,
+        phase: str,
+        parent_span_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        run_id = require_non_empty_str(run_id, "run_id")
+        phase = require_non_empty_str(phase, "phase")
+        if step_index is not None and (not isinstance(step_index, int) or step_index < 0):
+            raise ValueError("step_index must be a non-negative integer when provided")
+        if not isinstance(attempt_no, int) or attempt_no <= 0:
+            raise ValueError("attempt_no must be a positive integer")
+        metadata = require_dict(metadata or {}, "metadata")
+
+        span_id = f"eval_{uuid4().hex}"
+        now = utc_now()
+        payload = {
+            "span_id": span_id,
+            "run_id": run_id,
+            "step_index": step_index,
+            "plan_item_id": plan_item_id,
+            "attempt_no": attempt_no,
+            "phase": phase,
+            "parent_span_id": parent_span_id,
+            "status": "running",
+            "started_at": now.isoformat(),
+            "finished_at": None,
+            "duration_ms": None,
+            "metadata": metadata,
+            "error_message": None,
+            "created_at": now.isoformat(),
+            "updated_at": now.isoformat(),
+        }
+
+        with self.transaction(immediate=True) as conn:
+            conn.execute(
+                """
+                INSERT INTO evaluation_spans(
+                    span_id, run_id, step_index, plan_item_id, attempt_no, phase, parent_span_id,
+                    status, started_at, finished_at, duration_ms, metadata_json, error_message,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload["span_id"],
+                    payload["run_id"],
+                    payload["step_index"],
+                    payload["plan_item_id"],
+                    payload["attempt_no"],
+                    payload["phase"],
+                    payload["parent_span_id"],
+                    payload["status"],
+                    payload["started_at"],
+                    payload["finished_at"],
+                    payload["duration_ms"],
+                    _json_dumps(payload["metadata"]),
+                    payload["error_message"],
+                    payload["created_at"],
+                    payload["updated_at"],
+                ),
+            )
+        return payload
+
+    def finish_evaluation_span(
+        self,
+        span_id: str,
+        *,
+        status: str,
+        error_message: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        span_id = require_non_empty_str(span_id, "span_id")
+        status = require_non_empty_str(status, "status")
+        if status not in {"succeeded", "failed", "interrupted"}:
+            raise ValueError("status must be succeeded, failed, or interrupted")
+        metadata_update = require_dict(metadata or {}, "metadata")
+
+        with self.transaction(immediate=True) as conn:
+            row = conn.execute(
+                """
+                SELECT span_id, run_id, step_index, plan_item_id, attempt_no, phase, parent_span_id,
+                       status, started_at, finished_at, duration_ms, metadata_json, error_message,
+                       created_at, updated_at
+                FROM evaluation_spans
+                WHERE span_id = ?
+                """,
+                (span_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"evaluation span not found: {span_id}")
+
+            existing = _evaluation_span_from_row(row)
+            if existing["finished_at"] is not None:
+                return existing
+
+            finished_at = utc_now()
+            started_at = parse_datetime(existing["started_at"])
+            duration_ms = max(0.0, (finished_at - started_at).total_seconds() * 1000.0)
+            merged_metadata = {
+                **existing["metadata"],
+                **metadata_update,
+            }
+            conn.execute(
+                """
+                UPDATE evaluation_spans
+                SET status = ?, finished_at = ?, duration_ms = ?, metadata_json = ?,
+                    error_message = ?, updated_at = ?
+                WHERE span_id = ?
+                """,
+                (
+                    status,
+                    finished_at.isoformat(),
+                    duration_ms,
+                    _json_dumps(merged_metadata),
+                    error_message,
+                    finished_at.isoformat(),
+                    span_id,
+                ),
+            )
+
+        return {
+            **existing,
+            "status": status,
+            "finished_at": finished_at.isoformat(),
+            "duration_ms": duration_ms,
+            "metadata": merged_metadata,
+            "error_message": error_message,
+            "updated_at": finished_at.isoformat(),
+        }
+
+    def list_evaluation_spans(self, run_id: str) -> list[dict[str, Any]]:
+        run_id = require_non_empty_str(run_id, "run_id")
+        conn, owned = self._borrow_connection()
+        try:
+            rows = conn.execute(
+                """
+                SELECT span_id, run_id, step_index, plan_item_id, attempt_no, phase, parent_span_id,
+                       status, started_at, finished_at, duration_ms, metadata_json, error_message,
+                       created_at, updated_at
+                FROM evaluation_spans
+                WHERE run_id = ?
+                ORDER BY started_at ASC, span_id ASC
+                """,
+                (run_id,),
+            ).fetchall()
+        finally:
+            if owned:
+                conn.close()
+        return [_evaluation_span_from_row(row) for row in rows]
+
     def flush(self) -> None:
         """SQLite is the canonical durable store, so there is nothing to flush here."""
 
@@ -803,3 +1020,23 @@ def _json_loads(raw: str, *, default: Any) -> Any:
         return json.loads(raw)
     except json.JSONDecodeError:
         return default
+
+
+def _evaluation_span_from_row(row: Any) -> dict[str, Any]:
+    return {
+        "span_id": str(row[0]),
+        "run_id": str(row[1]),
+        "step_index": row[2],
+        "plan_item_id": row[3],
+        "attempt_no": int(row[4]),
+        "phase": str(row[5]),
+        "parent_span_id": row[6],
+        "status": str(row[7]),
+        "started_at": str(row[8]),
+        "finished_at": row[9],
+        "duration_ms": None if row[10] is None else float(row[10]),
+        "metadata": _json_loads(str(row[11]), default={}),
+        "error_message": row[12],
+        "created_at": str(row[13]),
+        "updated_at": str(row[14]),
+    }
