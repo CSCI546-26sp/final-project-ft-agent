@@ -28,6 +28,7 @@ from raef.evaluation import EvaluationRecorder
 from raef.logging_service import LoggingService
 from raef.recovery.recovery.handler import RecoveryCoordinator
 from raef.tools import mock_agent
+from raef.tools.crash_simulator import CrashSimulator
 from raef.tools.mock_target import IdempotencyMode, JsonKVStore, MockTargetService
 from raef.txn_manager import AmbiguousToolError, ToolAdapterProtocol, TransactionDisposition, TransactionManager
 
@@ -161,15 +162,24 @@ def run_sample_agent_openrouter(
     user_prompt: str,
     logging_service: LoggingService,
     initial_messages: list[dict[str, str]] | None = None,
+    scenario_file: Path | None = None,
+    force_reset: bool = True,
+    reset_target: bool = True,
+    target_store_path: Path | None = None,
+    simulate_ambiguous_write: bool = SIMULATE_AMBIGUOUS_WRITE,
+    crash_simulator: CrashSimulator | None = None,
+    crash_phase: str = "before_agent_turn",
 ) -> dict[str, object]:
     """Execute a model-driven ticket-booking flow against the local mock target."""
     del user_prompt
     del initial_messages
 
-    scenario = mock_agent.load_history_payload(SCENARIO_FILE)
+    scenario = mock_agent.load_history_payload(scenario_file or SCENARIO_FILE)
     _cli_log(f"[run] scenario={scenario.get('scenario_id', 'unknown')} prompt={STABLE_USER_PROMPT}")
     plan_items = _build_plan_items(scenario)
-    _seed_mock_target_store(TARGET_STORE_PATH, scenario.get("target_seed_state", {}))
+    resolved_target_store_path = target_store_path or TARGET_STORE_PATH
+    if reset_target:
+        _seed_mock_target_store(resolved_target_store_path, scenario.get("target_seed_state", {}))
 
     stable_messages = [{"role": "user", "content": STABLE_USER_PROMPT}]
     logging_service.start_run(
@@ -177,10 +187,11 @@ def run_sample_agent_openrouter(
         initial_messages=stable_messages,
         plan_source_text=_build_plan_source_text(scenario),
         plan_items=plan_items,
+        force_reset=force_reset,
     )
 
     target = MockTargetService(
-        JsonKVStore(TARGET_STORE_PATH),
+        JsonKVStore(resolved_target_store_path),
         idempotency_mode=IdempotencyMode.IDEMPOTENT,
     )
     coordinator = RecoveryCoordinator(logging_service, default_wait_seconds=0.25)
@@ -188,7 +199,7 @@ def run_sample_agent_openrouter(
     adapter = OpenRouterToolAdapter(
         target,
         scenario=scenario,
-        simulate_ambiguous_write=SIMULATE_AMBIGUOUS_WRITE,
+        simulate_ambiguous_write=simulate_ambiguous_write,
     )
     agent = OpenRouterAgent(
         api_key=OPENROUTER_API_KEY,
@@ -200,23 +211,47 @@ def run_sample_agent_openrouter(
     execution_summaries: list[dict[str, Any]] = []
     recovery_decisions: list[dict[str, Any]] = []
 
-    messages = [
-        mock_agent.ChatMessage(role="system", content=_build_system_prompt(scenario)),
-        mock_agent.ChatMessage(role="user", content=STABLE_USER_PROMPT),
-    ]
+    context = logging_service.context_service.load_context(run_id)
+    if context is not None and not force_reset:
+        persisted_messages = [
+            mock_agent.ChatMessage(
+                role=message.role,  # type: ignore[arg-type]
+                content=message.content,
+                name=message.name,
+                tool_call_id=message.tool_call_id,
+            )
+            for message in context.messages
+        ]
+        messages = [mock_agent.ChatMessage(role="system", content=_build_system_prompt(scenario)), *persisted_messages]
+    else:
+        messages = [
+            mock_agent.ChatMessage(role="system", content=_build_system_prompt(scenario)),
+            mock_agent.ChatMessage(role="user", content=STABLE_USER_PROMPT),
+        ]
     available_tools = _build_available_tools()
     final_result: dict[str, Any] | None = None
+    planner_state = logging_service.planner_service.load_plan(run_id)
+    completed_plan_item_ids = {
+        item.plan_item_id
+        for item in (planner_state.items if planner_state is not None else [])
+        if item.status.value == "done"
+    }
 
     for step_index in range(MAX_STEPS):
         plan_item_id = f"step_{min(step_index, len(plan_items) - 1)}"
+        if not force_reset and plan_item_id in completed_plan_item_ids and step_index < len(plan_items):
+            _cli_log(f"[step {step_index}] skipping completed plan_item_id={plan_item_id}")
+            continue
         with evaluator.time_step(
             run_id=run_id,
             step_index=step_index,
             plan_item_id=plan_item_id,
             metadata={"scenario_id": scenario.get("scenario_id", "unknown")},
         ) as step_span:
+            _maybe_crash(crash_simulator, step_index, crash_phase, "after_step_started")
             _cli_log(f"[step {step_index}] requesting next decision")
             with evaluator.time_phase(phase="llm_generate", parent_step=step_span):
+                _maybe_crash(crash_simulator, step_index, crash_phase, "before_agent_turn")
                 response = agent.generate_turn(
                     mock_agent.AgentTurnRequest(
                         messages=messages,
@@ -230,6 +265,7 @@ def run_sample_agent_openrouter(
                         temperature=0.0,
                     )
                 )
+                _maybe_crash(crash_simulator, step_index, crash_phase, "after_agent_turn")
 
             if response.kind == mock_agent.DecisionKind.TOOL_CALL:
                 assert response.tool_call is not None
@@ -249,12 +285,14 @@ def run_sample_agent_openrouter(
                             "decision_kind": response.kind.value,
                         },
                     )
+                    _maybe_crash(crash_simulator, step_index, crash_phase, "after_record_llm_turn")
 
                 with evaluator.time_phase(
                     phase="tool_transaction",
                     parent_step=step_span,
                     metadata={"tool_name": response.tool_call.name},
                 ):
+                    _maybe_crash(crash_simulator, step_index, crash_phase, "before_tool_transaction")
                     txn_result = txn_manager.execute_tool(
                         run_id=run_id,
                         plan_item_id=plan_item_id,
@@ -264,6 +302,7 @@ def run_sample_agent_openrouter(
                         adapter=adapter,
                         idempotency_supported=response.tool_call.operation_type == mock_agent.OperationType.WRITE,
                     )
+                    _maybe_crash(crash_simulator, step_index, crash_phase, "after_tool_transaction")
                 execution_summary = {
                     "execution_id": txn_result.execution_id,
                     "tool_name": response.tool_call.name,
@@ -287,6 +326,7 @@ def run_sample_agent_openrouter(
                         now = record.updated_at + timedelta(seconds=1)
                     with evaluator.time_phase(phase="recovery", parent_step=step_span):
                         decisions = coordinator.recover_run(run_id, now=now)
+                        _maybe_crash(crash_simulator, step_index, crash_phase, "after_recovery")
                     recovery_decisions.extend(
                         {
                             "execution_id": decision.execution_id,
@@ -303,6 +343,7 @@ def run_sample_agent_openrouter(
                 else:
                     with evaluator.time_phase(phase="recovery", parent_step=step_span):
                         decisions = coordinator.recover_run(run_id)
+                        _maybe_crash(crash_simulator, step_index, crash_phase, "after_recovery")
                     recovery_decisions.extend(
                         {
                             "execution_id": decision.execution_id,
@@ -329,6 +370,7 @@ def run_sample_agent_openrouter(
                         plan_item_id=plan_item_id,
                         new_status="done",
                     )
+                    _maybe_crash(crash_simulator, step_index, crash_phase, "after_advance_plan_item")
                 continue
 
             assert response.final is not None
@@ -343,6 +385,7 @@ def run_sample_agent_openrouter(
                         "model_name": response.model_name,
                     },
                 )
+                _maybe_crash(crash_simulator, step_index, crash_phase, "after_record_final_message")
             final_plan_item_id = f"step_{len(plan_items) - 1}"
             with evaluator.time_phase(phase="advance_plan_item", parent_step=step_span):
                 logging_service.advance_plan_item(
@@ -350,6 +393,7 @@ def run_sample_agent_openrouter(
                     plan_item_id=final_plan_item_id,
                     new_status="done",
                 )
+                _maybe_crash(crash_simulator, step_index, crash_phase, "after_advance_plan_item")
             checkpoint = logging_service.checkpoint(run_id)
             final_result = {
                 "run_id": run_id,
@@ -360,6 +404,7 @@ def run_sample_agent_openrouter(
                 "bundle": logging_service.get_recovery_bundle(run_id),
                 "executions": execution_summaries,
                 "recovery_decisions": recovery_decisions,
+                "target_store_path": str(resolved_target_store_path),
             }
 
         if final_result is not None:
@@ -367,6 +412,17 @@ def run_sample_agent_openrouter(
             return final_result
 
     raise RuntimeError(f"agent did not return a final answer within {MAX_STEPS} steps")
+
+
+def _maybe_crash(
+    crash_simulator: CrashSimulator | None,
+    step_index: int,
+    configured_phase: str,
+    current_phase: str,
+) -> None:
+    if crash_simulator is None or configured_phase != current_phase:
+        return
+    crash_simulator.maybe_crash(step_index, phase=current_phase)
 
 
 class OpenRouterAgent(mock_agent.LocalAgentLLMAPI):
