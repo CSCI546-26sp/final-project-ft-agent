@@ -28,6 +28,7 @@ local*
 sample_code
 *.json
 *.log
+*.txt
 
 test_*.py
 run_test.py

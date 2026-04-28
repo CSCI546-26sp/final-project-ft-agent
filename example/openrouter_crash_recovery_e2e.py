@@ -158,17 +158,10 @@ def run_parent(args: argparse.Namespace) -> int:
     timing_output_path = (
         Path(args.timing_output_path)
         if args.timing_output_path
-        else runtime_dir / "evaluation_timing.json"
-    )
-    timing_payload = _build_timing_payload(
-        run_id=run_id,
-        crash=result["crash"],
-        resume_exit_code=resume_run.returncode,
-        report=report,
-        summary=summary,
+        else runtime_dir / "evaluation_timing.txt"
     )
     timing_output_path.parent.mkdir(parents=True, exist_ok=True)
-    timing_output_path.write_text(json.dumps(timing_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    timing_output_path.write_text(_format_timing_report(summary), encoding="utf-8")
     result["timing_output_path"] = str(timing_output_path)
 
     print(json.dumps(result, indent=2, sort_keys=True))
@@ -318,6 +311,7 @@ def _write_default_scenario(path: Path) -> None:
 
 def _summarize_report(report: dict[str, Any]) -> dict[str, Any]:
     attempts: list[dict[str, Any]] = []
+    phase_counts: dict[str, int] = {}
     for step in report.get("steps", []):
         for attempt in step.get("attempts", []):
             attempts.append(
@@ -331,63 +325,71 @@ def _summarize_report(report: dict[str, Any]) -> dict[str, Any]:
                     "duration_ms": attempt.get("duration_ms"),
                 }
             )
+            for phase in attempt.get("phases", []):
+                if not isinstance(phase, dict):
+                    continue
+                phase_name = phase.get("phase")
+                if isinstance(phase_name, str):
+                    phase_counts[phase_name] = phase_counts.get(phase_name, 0) + 1
     return {
         "span_count": report.get("span_count"),
         "completed_step_duration_ms": report.get("completed_step_duration_ms"),
         "completed_phase_duration_ms": report.get("completed_phase_duration_ms"),
+        "completed_phase_counts": phase_counts,
         "attempts": attempts,
     }
 
 
-def _build_timing_payload(
-    *,
-    run_id: str,
-    crash: dict[str, Any],
-    resume_exit_code: int,
-    report: dict[str, Any],
-    summary: dict[str, Any],
-) -> dict[str, Any]:
-    steps: list[dict[str, Any]] = []
-    for step in report.get("steps", []):
-        step_record = {
-            "step_index": step.get("step_index"),
-            "plan_item_id": step.get("plan_item_id"),
-            "attempts": [],
-        }
-        for attempt in step.get("attempts", []):
-            step_record["attempts"].append(
-                {
-                    "attempt_no": attempt.get("attempt_no"),
-                    "status": attempt.get("status"),
-                    "recorded_status": attempt.get("recorded_status"),
-                    "started_at": attempt.get("started_at"),
-                    "finished_at": attempt.get("finished_at"),
-                    "duration_ms": attempt.get("duration_ms"),
-                    "phases": [
-                        {
-                            "phase": phase.get("phase"),
-                            "status": phase.get("status"),
-                            "recorded_status": phase.get("recorded_status"),
-                            "started_at": phase.get("started_at"),
-                            "finished_at": phase.get("finished_at"),
-                            "duration_ms": phase.get("duration_ms"),
-                        }
-                        for phase in attempt.get("phases", [])
-                    ],
-                }
-            )
-        steps.append(step_record)
+def _format_timing_report(summary: dict[str, Any]) -> str:
+    lines = [
+        _format_duration_line("completed_step_duration_ms", summary.get("completed_step_duration_ms")),
+    ]
+    phase_durations = summary.get("completed_phase_duration_ms")
+    if not isinstance(phase_durations, dict):
+        phase_durations = {}
+    phase_counts = summary.get("completed_phase_counts")
+    if not isinstance(phase_counts, dict):
+        phase_counts = {}
+    preferred_phase_order = [
+        "llm_generate",
+        "recovery",
+        "tool_transaction",
+        "record_llm_turn",
+        "advance_plan_item",
+        "record_final_message",
+    ]
+    ordered_phases = [
+        phase for phase in preferred_phase_order if phase in phase_durations
+    ]
+    ordered_phases.extend(
+        phase for phase in sorted(phase_durations) if phase not in set(ordered_phases)
+    )
+    for phase in ordered_phases:
+        lines.append(_format_duration_line(phase, phase_durations.get(phase), phase_counts.get(phase)))
 
-    return {
-        "run_id": run_id,
-        "crash": crash,
-        "resume_exit_code": resume_exit_code,
-        "span_count": summary.get("span_count"),
-        "completed_step_duration_ms": summary.get("completed_step_duration_ms"),
-        "completed_phase_duration_ms": summary.get("completed_phase_duration_ms"),
-        "attempts": summary.get("attempts"),
-        "steps": steps,
-    }
+    lines.append("")
+    attempts = summary.get("attempts")
+    if isinstance(attempts, list):
+        for attempt in attempts:
+            if not isinstance(attempt, dict):
+                continue
+            step_index = attempt.get("step_index")
+            attempt_no = attempt.get("attempt_no")
+            status = str(attempt.get("status"))
+            duration = _format_ms(attempt.get("duration_ms"))
+            lines.append(f"step {step_index} attempt {attempt_no}: {status:<12} {duration:>12} ms")
+    return "\n".join(lines) + "\n"
+
+
+def _format_duration_line(label: str, value: Any, count: Any = None) -> str:
+    suffix = f"  count={count}" if isinstance(count, int) else ""
+    return f"{label:<28}: {_format_ms(value):>12} ms{suffix}"
+
+
+def _format_ms(value: Any) -> str:
+    if isinstance(value, (int, float)):
+        return f"{float(value):.3f}"
+    return "n/a"
 
 
 def _print_child_output(label: str, completed: subprocess.CompletedProcess[str]) -> None:
