@@ -1,0 +1,284 @@
+{
+  "crash": {
+    "exit_code": 42,
+    "phase": "after_tool_transaction",
+    "step": 0
+  },
+  "evaluation_summary": {
+    "attempts": [
+      {
+        "attempt_no": 1,
+        "duration_ms": 90.194,
+        "phase": "step_total",
+        "plan_item_id": "step_0",
+        "recorded_status": "interrupted",
+        "status": "interrupted",
+        "step_index": 0
+      },
+      {
+        "attempt_no": 2,
+        "duration_ms": 83.724,
+        "phase": "step_total",
+        "plan_item_id": "step_0",
+        "recorded_status": "succeeded",
+        "status": "succeeded",
+        "step_index": 0
+      },
+      {
+        "attempt_no": 1,
+        "duration_ms": 55.384,
+        "phase": "step_total",
+        "plan_item_id": "step_0",
+        "recorded_status": "succeeded",
+        "status": "succeeded",
+        "step_index": 1
+      }
+    ],
+    "completed_phase_counts": {
+      "advance_plan_item": 2,
+      "llm_generate": 3,
+      "record_final_message": 1,
+      "record_llm_turn": 2,
+      "recovery": 1,
+      "tool_transaction": 2
+    },
+    "completed_phase_duration_ms": {
+      "advance_plan_item": 39.218999999999994,
+      "llm_generate": 15.219999999999999,
+      "record_final_message": 17.51,
+      "record_llm_turn": 36.078,
+      "recovery": 8.353,
+      "tool_transaction": 52.836000000000006
+    },
+    "completed_step_duration_ms": 229.30200000000002,
+    "span_count": 14
+  },
+  "inference_log_path": "data/openrouter_mock_crash_e2e/openrouter_mock_inference.jsonl",
+  "latest_seq": 26,
+  "ok": true,
+  "planner_statuses": [
+    {
+      "plan_item_id": "step_0",
+      "status": "done"
+    }
+  ],
+  "report": {
+    "completed_phase_duration_ms": {
+      "advance_plan_item": 39.218999999999994,
+      "llm_generate": 15.219999999999999,
+      "record_final_message": 17.51,
+      "record_llm_turn": 36.078,
+      "recovery": 8.353,
+      "tool_transaction": 52.836000000000006
+    },
+    "completed_step_duration_ms": 229.30200000000002,
+    "orphan_phases": [],
+    "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+    "span_count": 14,
+    "steps": [
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 90.194,
+            "error_message": "Simulated crash at step=0 phase=after_tool_transaction",
+            "finished_at": "2026-04-29T01:33:06.109964+00:00",
+            "metadata": {
+              "exception_type": "SimulatedCrash",
+              "script_length": 2
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 5.107,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:06.029043+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_6932538b453f4b428a5a5e055da084fd",
+                "started_at": "2026-04-29T01:33:06.023936+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 17.529,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:06.049553+00:00",
+                "metadata": {},
+                "phase": "record_llm_turn",
+                "recorded_status": "succeeded",
+                "span_id": "eval_a23cda3a547e4508a017ab8ee7de0ba8",
+                "started_at": "2026-04-29T01:33:06.032024+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 47.849000000000004,
+                "error_message": "Simulated crash at step=0 phase=after_tool_transaction",
+                "finished_at": "2026-04-29T01:33:06.100614+00:00",
+                "metadata": {
+                  "exception_type": "SimulatedCrash",
+                  "tool_name": "apply-action"
+                },
+                "phase": "tool_transaction",
+                "recorded_status": "interrupted",
+                "span_id": "eval_8722041441244286a58f8b19965b304e",
+                "started_at": "2026-04-29T01:33:06.052765+00:00",
+                "status": "interrupted"
+              }
+            ],
+            "recorded_status": "interrupted",
+            "span_id": "eval_bcb191a6c2b7410ca86b2d3d6fad495d",
+            "started_at": "2026-04-29T01:33:06.019770+00:00",
+            "status": "interrupted"
+          },
+          {
+            "attempt_no": 2,
+            "duration_ms": 83.724,
+            "error_message": null,
+            "finished_at": "2026-04-29T01:33:07.019092+00:00",
+            "metadata": {
+              "script_length": 2
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 2,
+                "duration_ms": 4.948,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:06.946595+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_39a7495e8c3d47d1a5032e5e82f181e7",
+                "started_at": "2026-04-29T01:33:06.941647+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 2,
+                "duration_ms": 18.549,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:06.968037+00:00",
+                "metadata": {},
+                "phase": "record_llm_turn",
+                "recorded_status": "succeeded",
+                "span_id": "eval_8acd71e3e7e6447abc982833a8dee167",
+                "started_at": "2026-04-29T01:33:06.949488+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 2,
+                "duration_ms": 4.987,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:06.975966+00:00",
+                "metadata": {
+                  "tool_name": "apply-action"
+                },
+                "phase": "tool_transaction",
+                "recorded_status": "succeeded",
+                "span_id": "eval_a835cd3086bb437587347c85550bd263",
+                "started_at": "2026-04-29T01:33:06.970979+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 2,
+                "duration_ms": 8.353,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:06.988122+00:00",
+                "metadata": {},
+                "phase": "recovery",
+                "recorded_status": "succeeded",
+                "span_id": "eval_40fb517fa56043068ae77dcfc9534625",
+                "started_at": "2026-04-29T01:33:06.979769+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 2,
+                "duration_ms": 20.389,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:07.011261+00:00",
+                "metadata": {},
+                "phase": "advance_plan_item",
+                "recorded_status": "succeeded",
+                "span_id": "eval_a742390a125d49cca2e0180145575d66",
+                "started_at": "2026-04-29T01:33:06.990872+00:00",
+                "status": "succeeded"
+              }
+            ],
+            "recorded_status": "succeeded",
+            "span_id": "eval_c567fe69f4c24761b948b1a5c8ab806f",
+            "started_at": "2026-04-29T01:33:06.935368+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "plan_item_id": "step_0",
+        "step_index": 0
+      },
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 55.384,
+            "error_message": null,
+            "finished_at": "2026-04-29T01:33:07.080875+00:00",
+            "metadata": {
+              "script_length": 2
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 5.165,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:07.034315+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_e89cf1c5816249e59206534249bff152",
+                "started_at": "2026-04-29T01:33:07.029150+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 17.51,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:07.054774+00:00",
+                "metadata": {},
+                "phase": "record_final_message",
+                "recorded_status": "succeeded",
+                "span_id": "eval_155616baf5ab4e1ea276154931a553d8",
+                "started_at": "2026-04-29T01:33:07.037264+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 18.83,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:33:07.076844+00:00",
+                "metadata": {},
+                "phase": "advance_plan_item",
+                "recorded_status": "succeeded",
+                "span_id": "eval_d5ab34f373514c33911292adf6fdd844",
+                "started_at": "2026-04-29T01:33:07.058014+00:00",
+                "status": "succeeded"
+              }
+            ],
+            "recorded_status": "succeeded",
+            "span_id": "eval_f1bd76d6d9054d18b038576fbc35f16c",
+            "started_at": "2026-04-29T01:33:07.025491+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "plan_item_id": "step_0",
+        "step_index": 1
+      }
+    ]
+  },
+  "resume_exit_code": 0,
+  "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+  "runtime_dir": "data/openrouter_mock_crash_e2e",
+  "soft_log_path": "data/openrouter_mock_crash_e2e/synthetic_soft_log.json",
+  "target_store_path": "data/openrouter_mock_crash_e2e/openrouter_mock_target.json"
+}

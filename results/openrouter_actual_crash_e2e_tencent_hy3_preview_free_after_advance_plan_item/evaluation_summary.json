@@ -1,0 +1,516 @@
+{
+  "crash": {
+    "exit_code": 42,
+    "phase": "after_advance_plan_item",
+    "step": 1
+  },
+  "evaluation_summary": {
+    "attempts": [
+      {
+        "attempt_no": 1,
+        "duration_ms": 20527.531,
+        "phase": "step_total",
+        "plan_item_id": "step_0",
+        "recorded_status": "succeeded",
+        "status": "succeeded",
+        "step_index": 0
+      },
+      {
+        "attempt_no": 1,
+        "duration_ms": 66610.875,
+        "phase": "step_total",
+        "plan_item_id": "step_1",
+        "recorded_status": "interrupted",
+        "status": "interrupted",
+        "step_index": 1
+      },
+      {
+        "attempt_no": 1,
+        "duration_ms": 15443.994999999999,
+        "phase": "step_total",
+        "plan_item_id": "step_2",
+        "recorded_status": "succeeded",
+        "status": "succeeded",
+        "step_index": 2
+      },
+      {
+        "attempt_no": 1,
+        "duration_ms": 18723.19,
+        "phase": "step_total",
+        "plan_item_id": "step_3",
+        "recorded_status": "succeeded",
+        "status": "succeeded",
+        "step_index": 3
+      },
+      {
+        "attempt_no": 1,
+        "duration_ms": 8293.359,
+        "phase": "step_total",
+        "plan_item_id": "step_3",
+        "recorded_status": "succeeded",
+        "status": "succeeded",
+        "step_index": 4
+      }
+    ],
+    "completed_phase_counts": {
+      "advance_plan_item": 5,
+      "llm_generate": 5,
+      "record_final_message": 1,
+      "record_llm_turn": 4,
+      "recovery": 4,
+      "tool_transaction": 4
+    },
+    "completed_phase_duration_ms": {
+      "advance_plan_item": 211.89399999999998,
+      "llm_generate": 128283.17700000001,
+      "record_final_message": 46.03,
+      "record_llm_turn": 154.32100000000003,
+      "recovery": 234.31699999999998,
+      "tool_transaction": 362.849
+    },
+    "completed_step_duration_ms": 129598.95,
+    "span_count": 28
+  },
+  "inference_log_path": "data/openrouter_actual_crash_e2e_tencent_hy3_preview_free_after_advance_plan_item/openrouter_inference.jsonl",
+  "latest_seq": 64,
+  "models": [
+    "tencent/hy3-preview:free"
+  ],
+  "ok": true,
+  "planner_statuses": [
+    {
+      "plan_item_id": "step_0",
+      "status": "done"
+    },
+    {
+      "plan_item_id": "step_1",
+      "status": "done"
+    },
+    {
+      "plan_item_id": "step_2",
+      "status": "done"
+    },
+    {
+      "plan_item_id": "step_3",
+      "status": "done"
+    }
+  ],
+  "report": {
+    "completed_phase_duration_ms": {
+      "advance_plan_item": 211.89399999999998,
+      "llm_generate": 128283.17700000001,
+      "record_final_message": 46.03,
+      "record_llm_turn": 154.32100000000003,
+      "recovery": 234.31699999999998,
+      "tool_transaction": 362.849
+    },
+    "completed_step_duration_ms": 129598.95,
+    "orphan_phases": [],
+    "run_id": "actual-openrouter-crash-e2e-1777425881",
+    "span_count": 28,
+    "steps": [
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 20527.531,
+            "error_message": null,
+            "finished_at": "2026-04-29T01:25:02.813578+00:00",
+            "metadata": {
+              "scenario_id": "ticket-la-to-ny-openrouter-e2e"
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 20278.959,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:25:02.569988+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_b3f5fcef0c7940f09a4588c5a6f7ccb8",
+                "started_at": "2026-04-29T01:24:42.291029+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 35.01,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:25:02.616456+00:00",
+                "metadata": {},
+                "phase": "record_llm_turn",
+                "recorded_status": "succeeded",
+                "span_id": "eval_cab413af95b54544bb0d422f66bdec71",
+                "started_at": "2026-04-29T01:25:02.581446+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 77.294,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:25:02.701002+00:00",
+                "metadata": {
+                  "tool_name": "query-state"
+                },
+                "phase": "tool_transaction",
+                "recorded_status": "succeeded",
+                "span_id": "eval_d0a0e3ddf70046c6a7b74f72c85790f6",
+                "started_at": "2026-04-29T01:25:02.623708+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 50.986999999999995,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:25:02.759886+00:00",
+                "metadata": {},
+                "phase": "recovery",
+                "recorded_status": "succeeded",
+                "span_id": "eval_46cffc87c9864112bdde6f5f32a0ad37",
+                "started_at": "2026-04-29T01:25:02.708899+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 37.064,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:25:02.805108+00:00",
+                "metadata": {},
+                "phase": "advance_plan_item",
+                "recorded_status": "succeeded",
+                "span_id": "eval_d0a4b175e6e843cebd5a64c0ca713f23",
+                "started_at": "2026-04-29T01:25:02.768044+00:00",
+                "status": "succeeded"
+              }
+            ],
+            "recorded_status": "succeeded",
+            "span_id": "eval_4dc1072383104c48b2724fd54672201f",
+            "started_at": "2026-04-29T01:24:42.286047+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "plan_item_id": "step_0",
+        "step_index": 0
+      },
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 66610.875,
+            "error_message": "Simulated crash at step=1 phase=after_advance_plan_item",
+            "finished_at": "2026-04-29T01:26:09.433913+00:00",
+            "metadata": {
+              "exception_type": "SimulatedCrash",
+              "scenario_id": "ticket-la-to-ny-openrouter-e2e"
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 66343.28600000001,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:09.175192+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_6da835500f3a40c3bfaa22baa5c94a05",
+                "started_at": "2026-04-29T01:25:02.831906+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 39.033,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:09.230518+00:00",
+                "metadata": {},
+                "phase": "record_llm_turn",
+                "recorded_status": "succeeded",
+                "span_id": "eval_263e7525964248dca530ca3181bb8bb2",
+                "started_at": "2026-04-29T01:26:09.191485+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 75.34100000000001,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:09.313672+00:00",
+                "metadata": {
+                  "tool_name": "query-state"
+                },
+                "phase": "tool_transaction",
+                "recorded_status": "succeeded",
+                "span_id": "eval_861b0850065040b8a078f7e0d8b73be6",
+                "started_at": "2026-04-29T01:26:09.238331+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 56.629,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:09.377612+00:00",
+                "metadata": {},
+                "phase": "recovery",
+                "recorded_status": "succeeded",
+                "span_id": "eval_4a8ed15ac54a4ccc9c46e9e6e2e1d5b8",
+                "started_at": "2026-04-29T01:26:09.320983+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 39.405,
+                "error_message": "Simulated crash at step=1 phase=after_advance_plan_item",
+                "finished_at": "2026-04-29T01:26:09.424986+00:00",
+                "metadata": {
+                  "exception_type": "SimulatedCrash"
+                },
+                "phase": "advance_plan_item",
+                "recorded_status": "interrupted",
+                "span_id": "eval_90ad1b9cde1343559c2a43e80ec1be56",
+                "started_at": "2026-04-29T01:26:09.385581+00:00",
+                "status": "interrupted"
+              }
+            ],
+            "recorded_status": "interrupted",
+            "span_id": "eval_6db63f7aa24b4c80b1751acfc6a5437f",
+            "started_at": "2026-04-29T01:25:02.823038+00:00",
+            "status": "interrupted"
+          }
+        ],
+        "plan_item_id": "step_1",
+        "step_index": 1
+      },
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 15443.994999999999,
+            "error_message": null,
+            "finished_at": "2026-04-29T01:26:25.682253+00:00",
+            "metadata": {
+              "scenario_id": "ticket-la-to-ny-openrouter-e2e"
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 15135.180999999999,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:25.385842+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_26ef859791844592a91f035543be5c92",
+                "started_at": "2026-04-29T01:26:10.250661+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 32.986000000000004,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:25.427268+00:00",
+                "metadata": {},
+                "phase": "record_llm_turn",
+                "recorded_status": "succeeded",
+                "span_id": "eval_573a574e7091441aa000a019cea5632d",
+                "started_at": "2026-04-29T01:26:25.394282+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 118.358,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:25.552552+00:00",
+                "metadata": {
+                  "tool_name": "apply-action"
+                },
+                "phase": "tool_transaction",
+                "recorded_status": "succeeded",
+                "span_id": "eval_c9f5dc68be48422490f1340cc7fddf8f",
+                "started_at": "2026-04-29T01:26:25.434194+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 59.534,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:25.620343+00:00",
+                "metadata": {},
+                "phase": "recovery",
+                "recorded_status": "succeeded",
+                "span_id": "eval_3bc8c446687445798ae6407a9841698e",
+                "started_at": "2026-04-29T01:26:25.560809+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 45.86,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:25.674062+00:00",
+                "metadata": {},
+                "phase": "advance_plan_item",
+                "recorded_status": "succeeded",
+                "span_id": "eval_d0250d15fb2f4a35820aadca79f055df",
+                "started_at": "2026-04-29T01:26:25.628202+00:00",
+                "status": "succeeded"
+              }
+            ],
+            "recorded_status": "succeeded",
+            "span_id": "eval_e85432a69b4d4b03b1dde8912d879119",
+            "started_at": "2026-04-29T01:26:10.238258+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "plan_item_id": "step_2",
+        "step_index": 2
+      },
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 18723.19,
+            "error_message": null,
+            "finished_at": "2026-04-29T01:26:44.414372+00:00",
+            "metadata": {
+              "scenario_id": "ticket-la-to-ny-openrouter-e2e"
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 18417.884000000002,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:44.118392+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_a888cd23fe7a411a8257a94db5610a28",
+                "started_at": "2026-04-29T01:26:25.700508+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 47.292,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:44.178596+00:00",
+                "metadata": {},
+                "phase": "record_llm_turn",
+                "recorded_status": "succeeded",
+                "span_id": "eval_ccd6ac211df44db2a696fd881f3aac91",
+                "started_at": "2026-04-29T01:26:44.131304+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 91.856,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:44.279092+00:00",
+                "metadata": {
+                  "tool_name": "query-state"
+                },
+                "phase": "tool_transaction",
+                "recorded_status": "succeeded",
+                "span_id": "eval_0f8914286cbf4b438665ddefb240d670",
+                "started_at": "2026-04-29T01:26:44.187236+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 67.167,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:44.354260+00:00",
+                "metadata": {},
+                "phase": "recovery",
+                "recorded_status": "succeeded",
+                "span_id": "eval_9c1a1f37e1ff4c79a906d6171a56cbf3",
+                "started_at": "2026-04-29T01:26:44.287093+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 43.257,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:44.405637+00:00",
+                "metadata": {},
+                "phase": "advance_plan_item",
+                "recorded_status": "succeeded",
+                "span_id": "eval_6cb55d03183d4472950efa6d87361fba",
+                "started_at": "2026-04-29T01:26:44.362380+00:00",
+                "status": "succeeded"
+              }
+            ],
+            "recorded_status": "succeeded",
+            "span_id": "eval_8b385cff4a8a44f4948a161bbb6c7de0",
+            "started_at": "2026-04-29T01:26:25.691182+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "plan_item_id": "step_3",
+        "step_index": 3
+      },
+      {
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "duration_ms": 8293.359,
+            "error_message": null,
+            "finished_at": "2026-04-29T01:26:52.717178+00:00",
+            "metadata": {
+              "scenario_id": "ticket-la-to-ny-openrouter-e2e"
+            },
+            "phase": "step_total",
+            "phases": [
+              {
+                "attempt_no": 1,
+                "duration_ms": 8107.867,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:52.540239+00:00",
+                "metadata": {},
+                "phase": "llm_generate",
+                "recorded_status": "succeeded",
+                "span_id": "eval_e70e39f759cf4c61b1ac50da5bf918b3",
+                "started_at": "2026-04-29T01:26:44.432372+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 46.03,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:52.599078+00:00",
+                "metadata": {},
+                "phase": "record_final_message",
+                "recorded_status": "succeeded",
+                "span_id": "eval_2b059585008f490f8ba39d2bddfbfb5e",
+                "started_at": "2026-04-29T01:26:52.553048+00:00",
+                "status": "succeeded"
+              },
+              {
+                "attempt_no": 1,
+                "duration_ms": 46.308,
+                "error_message": null,
+                "finished_at": "2026-04-29T01:26:52.653619+00:00",
+                "metadata": {},
+                "phase": "advance_plan_item",
+                "recorded_status": "succeeded",
+                "span_id": "eval_2db19da2bf6344f09f5e7ab8dc405565",
+                "started_at": "2026-04-29T01:26:52.607311+00:00",
+                "status": "succeeded"
+              }
+            ],
+            "recorded_status": "succeeded",
+            "span_id": "eval_11e2520f174e48e89458a19c2a2f2ad8",
+            "started_at": "2026-04-29T01:26:44.423819+00:00",
+            "status": "succeeded"
+          }
+        ],
+        "plan_item_id": "step_3",
+        "step_index": 4
+      }
+    ]
+  },
+  "resume_exit_code": 0,
+  "run_id": "actual-openrouter-crash-e2e-1777425881",
+  "runtime_dir": "data/openrouter_actual_crash_e2e_tencent_hy3_preview_free_after_advance_plan_item",
+  "scenario_file": "data/openrouter_actual_crash_e2e_tencent_hy3_preview_free_after_advance_plan_item/scenario_ticket_la_to_ny.json",
+  "target_store_path": "data/openrouter_actual_crash_e2e_tencent_hy3_preview_free_after_advance_plan_item/openrouter_mock_target.json"
+}

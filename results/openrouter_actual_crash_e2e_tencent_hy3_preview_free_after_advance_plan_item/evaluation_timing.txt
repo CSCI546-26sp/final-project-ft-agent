@@ -1,0 +1,13 @@
+completed_step_duration_ms  :   129598.950 ms
+llm_generate                :   128283.177 ms  count=5
+recovery                    :      234.317 ms  count=4
+tool_transaction            :      362.849 ms  count=4
+record_llm_turn             :      154.321 ms  count=4
+advance_plan_item           :      211.894 ms  count=5
+record_final_message        :       46.030 ms  count=1
+
+step 0 attempt 1: succeeded       20527.531 ms
+step 1 attempt 1: interrupted     66610.875 ms
+step 2 attempt 1: succeeded       15443.995 ms
+step 3 attempt 1: succeeded       18723.190 ms
+step 4 attempt 1: succeeded        8293.359 ms

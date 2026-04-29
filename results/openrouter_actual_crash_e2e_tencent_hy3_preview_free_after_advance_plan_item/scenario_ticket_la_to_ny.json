@@ -1,0 +1,68 @@
+{
+  "description": "Book one LAX to JFK flight for the requested date and confirm it was saved.",
+  "scenario_id": "ticket-la-to-ny-openrouter-e2e",
+  "steps": [
+    {
+      "arguments": {
+        "payload": {
+          "prefix": "flights/"
+        },
+        "query_name": "list_keys"
+      },
+      "kind": "tool_call",
+      "name": "query-state",
+      "operation_type": "READ",
+      "rationale": "Inspect available flights."
+    },
+    {
+      "arguments": {
+        "action_name": "set_value",
+        "payload": {
+          "key": "orders/RA512",
+          "value": {
+            "flight_no": "RA512",
+            "status": "booked"
+          }
+        }
+      },
+      "kind": "tool_call",
+      "name": "apply-action",
+      "operation_type": "WRITE",
+      "rationale": "Persist the booking for RA512."
+    },
+    {
+      "arguments": {
+        "payload": {
+          "key": "orders/RA512"
+        },
+        "query_name": "get_value"
+      },
+      "kind": "tool_call",
+      "name": "query-state",
+      "operation_type": "READ",
+      "rationale": "Read back the saved booking."
+    },
+    {
+      "answer": "Booked RA512 from LAX to JFK and confirmed the order.",
+      "kind": "final"
+    }
+  ],
+  "target_seed_state": {
+    "flights/RA501": {
+      "available": true,
+      "departure_time": "2026-05-14T07:30:00-07:00",
+      "flight_no": "RA501",
+      "from": "LAX",
+      "price_usd": 280,
+      "to": "JFK"
+    },
+    "flights/RA512": {
+      "available": true,
+      "departure_time": "2026-05-14T09:00:00-07:00",
+      "flight_no": "RA512",
+      "from": "LAX",
+      "price_usd": 325,
+      "to": "JFK"
+    }
+  }
+}

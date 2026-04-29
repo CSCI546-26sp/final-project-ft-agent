@@ -1,0 +1,25 @@
+2026-04-29 01:26:10,221 INFO [run] scenario=ticket-la-to-ny-openrouter-e2e prompt=Please buy me a ticket from LA to NY for 2026-05-14 09:00 AM PT.
+2026-04-29 01:26:10,236 INFO [step 0] skipping completed plan_item_id=step_0
+2026-04-29 01:26:10,237 INFO [step 1] skipping completed plan_item_id=step_1
+2026-04-29 01:26:10,250 INFO [step 2] requesting next decision
+2026-04-29 01:26:10,254 INFO [llm] trying model=tencent/hy3-preview:free
+2026-04-29 01:26:10,777 INFO [llm] model=tencent/hy3-preview:free does not support JSON mode; retrying without response_format
+2026-04-29 01:26:25,384 INFO [llm] model=tencent/hy3-preview:free responded
+2026-04-29 01:26:25,384 DEBUG [llm] raw_response={"kind":"tool_call","tool_call":{"name":"apply-action","arguments":{"action_name":"set_value","payload":{"key":"orders/ORD-001","value":{"flight_no":"RA512","from":"LAX","to":"JFK","departure_time":"2026-05-14T09:00:00-07:00","price_usd":325,"booking_status":"confirmed"}}},"operation_type":"WRITE","rationale":"Persist the booking for RA512."}}
+2026-04-29 01:26:25,393 INFO [step 2] model=tencent/hy3-preview:free tool=apply-action args={"action_name": "set_value", "payload": {"key": "orders/ORD-001", "value": {"booking_status": "confirmed", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}}
+2026-04-29 01:26:25,514 DEBUG [tool] normalized apply-action action_name=set_value execution_id=exec_708d7423db526978ec844b86 payload={"key": "orders/ORD-001", "value": {"booking_status": "confirmed", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}
+2026-04-29 01:26:25,627 INFO [step 2] tool_result={"api_level": "idempotent", "applied_action": {"action_name": "set_value", "execution_id": "exec_708d7423db526978ec844b86", "payload": {"key": "orders/ORD-001", "value": {"booking_status": "confirmed", "departure_time": "2026-05-14T09:00:00-07:00", "flight_...
+2026-04-29 01:26:25,700 INFO [step 3] requesting next decision
+2026-04-29 01:26:25,709 INFO [llm] trying model=tencent/hy3-preview:free
+2026-04-29 01:26:26,462 INFO [llm] model=tencent/hy3-preview:free does not support JSON mode; retrying without response_format
+2026-04-29 01:26:44,115 INFO [llm] model=tencent/hy3-preview:free responded
+2026-04-29 01:26:44,116 DEBUG [llm] raw_response={"kind":"tool_call","tool_call":{"name":"query-state","arguments":{"query_name":"get_value","payload":{"key":"orders/ORD-001"}},"operation_type":"READ","rationale":"Read back the saved booking."}}
+2026-04-29 01:26:44,130 INFO [step 3] model=tencent/hy3-preview:free tool=query-state args={"payload": {"key": "orders/ORD-001"}, "query_name": "get_value"}
+2026-04-29 01:26:44,242 DEBUG [tool] normalized query-state query_name=get_value payload={"key": "orders/ORD-001"}
+2026-04-29 01:26:44,362 INFO [step 3] tool_result={"result": {"booking_status": "confirmed", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}
+2026-04-29 01:26:44,432 INFO [step 4] requesting next decision
+2026-04-29 01:26:44,443 INFO [llm] trying model=tencent/hy3-preview:free
+2026-04-29 01:26:44,731 INFO [llm] model=tencent/hy3-preview:free does not support JSON mode; retrying without response_format
+2026-04-29 01:26:52,538 INFO [llm] model=tencent/hy3-preview:free responded
+2026-04-29 01:26:52,538 DEBUG [llm] raw_response={"kind":"final","final":{"answer":"Successfully booked flight RA512 from LAX to JFK for 2026-05-14 09:00 AM PT (departure time 2026-05-14T09:00:00-07:00). Order ID: ORD-001, price: $325 USD, booking status: confirmed. The booking has been verified as saved in the state store.","stop_reason":"The requested LAX to JFK flight for the specified date and time was persisted as order ORD-001 and confirmed via state store lookup."}}
+2026-04-29 01:26:52,552 INFO [step 4] final model=tencent/hy3-preview:free answer=Successfully booked flight RA512 from LAX to JFK for 2026-05-14 09:00 AM PT (departure time 2026-05-14T09:00:00-07:00). Order ID: ORD-001, price: $325 USD, booking status: confirmed. The booking has been verified as saved in the state store.

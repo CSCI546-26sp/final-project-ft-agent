@@ -35,3 +35,4 @@ test_*.py
 run_test.py
 
 local/*
+!results/**

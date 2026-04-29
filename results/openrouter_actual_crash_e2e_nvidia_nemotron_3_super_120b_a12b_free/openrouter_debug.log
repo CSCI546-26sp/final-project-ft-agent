@@ -1,0 +1,27 @@
+2026-04-29 01:19:42,496 INFO [run] scenario=ticket-la-to-ny-openrouter-e2e prompt=Please buy me a ticket from LA to NY for 2026-05-14 09:00 AM PT.
+2026-04-29 01:19:42,516 INFO [step 0] skipping completed plan_item_id=step_0
+2026-04-29 01:19:42,528 INFO [step 1] requesting next decision
+2026-04-29 01:19:42,535 INFO [llm] trying model=nvidia/nemotron-3-super-120b-a12b:free
+2026-04-29 01:19:44,719 INFO [llm] model=nvidia/nemotron-3-super-120b-a12b:free responded
+2026-04-29 01:19:44,720 DEBUG [llm] raw_response={"kind":"tool_call","tool_call":{"name":"query-state","arguments":{"query_name":"get_value","payload":{"key":"flights/RA512"}},"operation_type":"READ","rationale":"Confirm flight RA512 details (LAX to JFK at 09:00 AM PT on 2026-05-14) before booking."}}
+2026-04-29 01:19:44,725 INFO [step 1] model=nvidia/nemotron-3-super-120b-a12b:free tool=query-state args={"payload": {"key": "flights/RA512"}, "query_name": "get_value"}
+2026-04-29 01:19:44,882 INFO [step 1] tool_result={"result": {"available": true, "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}
+2026-04-29 01:19:44,962 INFO [step 2] requesting next decision
+2026-04-29 01:19:44,974 INFO [llm] trying model=nvidia/nemotron-3-super-120b-a12b:free
+2026-04-29 01:19:54,050 INFO [llm] model=nvidia/nemotron-3-super-120b-a12b:free responded
+2026-04-29 01:19:54,050 DEBUG [llm] raw_response={"kind":"tool_call","tool_call":{"name":"apply-action","arguments":{"action_name":"set_value","execution_id":"exec1","payload":{"key":"order/RA512","value":{"flight_no":"RA512","from":"LAX","to":"JFK","departure_time":"2026-05-14T09:00:00-07:00","price_usd":325,"booked_at":"2025-08-27T00:00:00Z"}}},"operation_type":"WRITE","rationale":"Persist the booking for RA512."}}
+2026-04-29 01:19:54,061 INFO [step 2] model=nvidia/nemotron-3-super-120b-a12b:free tool=apply-action args={"action_name": "set_value", "execution_id": "exec1", "payload": {"key": "order/RA512", "value": {"booked_at": "2025-08-27T00:00:00Z", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}}
+2026-04-29 01:19:54,222 DEBUG [tool] normalized apply-action action_name=set_value execution_id=exec1 payload={"key": "order/RA512", "value": {"booked_at": "2025-08-27T00:00:00Z", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}
+2026-04-29 01:19:54,343 INFO [step 2] tool_result={"api_level": "idempotent", "applied_action": {"action_name": "set_value", "execution_id": "exec1", "payload": {"key": "order/RA512", "value": {"booked_at": "2025-08-27T00:00:00Z", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from":...
+2026-04-29 01:19:54,424 INFO [step 3] requesting next decision
+2026-04-29 01:19:54,434 INFO [llm] trying model=nvidia/nemotron-3-super-120b-a12b:free
+2026-04-29 01:19:59,045 INFO [llm] model=nvidia/nemotron-3-super-120b-a12b:free responded
+2026-04-29 01:19:59,045 DEBUG [llm] raw_response={"kind":"tool_call","tool_call":{"name":"query-state","arguments":{"query_name":"get_value","payload":{"key":"order/RA512"}},"operation_type":"READ","rationale":"Read back the saved booking for RA512 to confirm persistence."}}
+2026-04-29 01:19:59,056 INFO [step 3] model=nvidia/nemotron-3-super-120b-a12b:free tool=query-state args={"payload": {"key": "order/RA512"}, "query_name": "get_value"}
+2026-04-29 01:19:59,178 DEBUG [tool] normalized query-state query_name=get_value payload={"key": "order/RA512"}
+2026-04-29 01:19:59,304 INFO [step 3] tool_result={"result": {"booked_at": "2025-08-27T00:00:00Z", "departure_time": "2026-05-14T09:00:00-07:00", "flight_no": "RA512", "from": "LAX", "price_usd": 325, "to": "JFK"}}
+2026-04-29 01:19:59,377 INFO [step 4] requesting next decision
+2026-04-29 01:19:59,388 INFO [llm] trying model=nvidia/nemotron-3-super-120b-a12b:free
+2026-04-29 01:20:03,788 INFO [llm] model=nvidia/nemotron-3-super-120b-a12b:free responded
+2026-04-29 01:20:03,788 DEBUG [llm] raw_response={"kind":"final","answer":"Successfully booked flight RA512 from LAX to JFK departing 2026-05-14T09:00:00-07:00 for $325. Order saved as order/RA512.","stop_reason":"Task completed"}
+2026-04-29 01:20:03,800 INFO [step 4] final model=nvidia/nemotron-3-super-120b-a12b:free answer=Successfully booked flight RA512 from LAX to JFK departing 2026-05-14T09:00:00-07:00 for $325. Order saved as order/RA512.

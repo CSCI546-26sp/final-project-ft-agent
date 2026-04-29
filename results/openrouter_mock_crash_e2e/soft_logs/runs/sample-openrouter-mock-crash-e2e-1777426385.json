@@ -1,0 +1,258 @@
+{
+  "checkpoint": {
+    "checkpoint_id": "f23e9415-f701-4701-bfd0-d5719c1b76a2",
+    "created_at": "2026-04-29T01:33:07.084899+00:00",
+    "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+    "seq_id": 25,
+    "snapshot_payload": {
+      "context": {
+        "last_checkpoint_seq": 24,
+        "memory": {},
+        "messages": [
+          {
+            "content": "Please buy me a ticket from LA to NY for 2026-05-14 09:00 AM PT.",
+            "created_at": "2026-04-29T01:33:06.004340+00:00",
+            "metadata": {},
+            "name": null,
+            "role": "user",
+            "tool_call_id": null
+          },
+          {
+            "content": "Book the selected flight.",
+            "created_at": "2026-04-29T01:33:06.037308+00:00",
+            "metadata": {
+              "decision_kind": "tool_call",
+              "model_name": "mock-openrouter-replay"
+            },
+            "name": null,
+            "role": "assistant",
+            "tool_call_id": null
+          },
+          {
+            "content": "Book the selected flight.",
+            "created_at": "2026-04-29T01:33:06.954398+00:00",
+            "metadata": {
+              "decision_kind": "tool_call",
+              "model_name": "mock-openrouter-replay"
+            },
+            "name": null,
+            "role": "assistant",
+            "tool_call_id": null
+          },
+          {
+            "content": "Booked RA512.",
+            "created_at": "2026-04-29T01:33:07.042184+00:00",
+            "metadata": {
+              "model_name": "synthetic-crash-e2e",
+              "stop_reason": "completed"
+            },
+            "name": null,
+            "role": "assistant",
+            "tool_call_id": null
+          }
+        ],
+        "pending_execution_id": "exec_cd129057cd98b984b15e3bce",
+        "pending_execution_ids": [
+          "exec_cd129057cd98b984b15e3bce"
+        ],
+        "planner_version": 6,
+        "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+        "step_index": 0,
+        "turn_index": 4,
+        "updated_at": "2026-04-29T01:33:07.064648+00:00"
+      },
+      "external_results": null,
+      "planner": {
+        "active_item_id": "step_0",
+        "cursor_index": 0,
+        "items": [
+          {
+            "acceptance_criteria": [],
+            "depends_on": [],
+            "description": "",
+            "llm_output": "{\"kind\": \"tool_call\", \"tool_call\": {\"arguments\": {\"action_name\": \"set_value\", \"payload\": {\"key\": \"orders/RA512\", \"value\": {\"flight_no\": \"RA512\", \"status\": \"booked\"}}}, \"name\": \"apply-action\", \"operation_type\": \"WRITE\", \"rationale\": \"Book the selected flight.\"}}",
+            "llm_output_history": [
+              "{\"kind\": \"tool_call\", \"tool_call\": {\"arguments\": {\"action_name\": \"set_value\", \"payload\": {\"key\": \"orders/RA512\", \"value\": {\"flight_no\": \"RA512\", \"status\": \"booked\"}}}, \"name\": \"apply-action\", \"operation_type\": \"WRITE\", \"rationale\": \"Book the selected flight.\"}}",
+              "{\"kind\": \"tool_call\", \"tool_call\": {\"arguments\": {\"action_name\": \"set_value\", \"payload\": {\"key\": \"orders/RA512\", \"value\": {\"flight_no\": \"RA512\", \"status\": \"booked\"}}}, \"name\": \"apply-action\", \"operation_type\": \"WRITE\", \"rationale\": \"Book the selected flight.\"}}"
+            ],
+            "notes": [],
+            "plan_item_id": "step_0",
+            "sequence_index": 0,
+            "status": "done",
+            "title": "Book the selected flight",
+            "tool_call_refs": [
+              "exec_cd129057cd98b984b15e3bce"
+            ],
+            "updated_at": "2026-04-29T01:33:06.996226+00:00"
+          }
+        ],
+        "plan_schema": {
+          "constraints": [],
+          "goal": "",
+          "source_format": "normalized",
+          "steps": [
+            {
+              "acceptance_criteria": [],
+              "depends_on": [],
+              "description": "",
+              "plan_item_id": "step_0",
+              "sequence_index": 0,
+              "title": "Book the selected flight"
+            }
+          ],
+          "verification": []
+        },
+        "plan_source_text": "1. Book the selected flight",
+        "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+        "updated_at": "2026-04-29T01:33:07.062757+00:00",
+        "version": 6
+      }
+    },
+    "snapshot_type": "agent_context"
+  },
+  "context": {
+    "last_checkpoint_seq": 25,
+    "memory": {},
+    "messages": [
+      {
+        "content": "Please buy me a ticket from LA to NY for 2026-05-14 09:00 AM PT.",
+        "created_at": "2026-04-29T01:33:06.004340+00:00",
+        "metadata": {},
+        "name": null,
+        "role": "user",
+        "tool_call_id": null
+      },
+      {
+        "content": "Book the selected flight.",
+        "created_at": "2026-04-29T01:33:06.037308+00:00",
+        "metadata": {
+          "decision_kind": "tool_call",
+          "model_name": "mock-openrouter-replay"
+        },
+        "name": null,
+        "role": "assistant",
+        "tool_call_id": null
+      },
+      {
+        "content": "Book the selected flight.",
+        "created_at": "2026-04-29T01:33:06.954398+00:00",
+        "metadata": {
+          "decision_kind": "tool_call",
+          "model_name": "mock-openrouter-replay"
+        },
+        "name": null,
+        "role": "assistant",
+        "tool_call_id": null
+      },
+      {
+        "content": "Booked RA512.",
+        "created_at": "2026-04-29T01:33:07.042184+00:00",
+        "metadata": {
+          "model_name": "synthetic-crash-e2e",
+          "stop_reason": "completed"
+        },
+        "name": null,
+        "role": "assistant",
+        "tool_call_id": null
+      }
+    ],
+    "pending_execution_id": "exec_cd129057cd98b984b15e3bce",
+    "pending_execution_ids": [
+      "exec_cd129057cd98b984b15e3bce"
+    ],
+    "planner_version": 6,
+    "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+    "step_index": 0,
+    "turn_index": 4,
+    "updated_at": "2026-04-29T01:33:07.085309+00:00"
+  },
+  "events_after_checkpoint": [
+    {
+      "created_at": "2026-04-29T01:33:07.085694+00:00",
+      "entity_id": "f23e9415-f701-4701-bfd0-d5719c1b76a2",
+      "entity_type": "checkpoint",
+      "event_type": "CHECKPOINT_WRITTEN",
+      "payload": {
+        "checkpoint_id": "f23e9415-f701-4701-bfd0-d5719c1b76a2",
+        "checkpoint_seq": 25,
+        "snapshot_type": "agent_context"
+      },
+      "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+      "seq_id": 26
+    }
+  ],
+  "external_results": [
+    {
+      "created_at": "2026-04-29T01:33:06.059247+00:00",
+      "error_message": "write may have committed before the local process observed the response",
+      "execution_id": "exec_cd129057cd98b984b15e3bce",
+      "execution_status": "dispatched",
+      "operation_type": "WRITE",
+      "plan_item_id": "step_0",
+      "request_payload": {
+        "action_name": "set_value",
+        "payload": {
+          "key": "orders/RA512",
+          "value": {
+            "flight_no": "RA512",
+            "status": "booked"
+          }
+        }
+      },
+      "request_payload_ref": null,
+      "response_payload": null,
+      "response_payload_ref": null,
+      "result_status": "timeout",
+      "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+      "tool_name": "apply-action",
+      "updated_at": "2026-04-29T01:33:06.088019+00:00"
+    }
+  ],
+  "latest_seq": 26,
+  "planner_state": {
+    "active_item_id": "step_0",
+    "cursor_index": 0,
+    "items": [
+      {
+        "acceptance_criteria": [],
+        "depends_on": [],
+        "description": "",
+        "llm_output": "{\"kind\": \"tool_call\", \"tool_call\": {\"arguments\": {\"action_name\": \"set_value\", \"payload\": {\"key\": \"orders/RA512\", \"value\": {\"flight_no\": \"RA512\", \"status\": \"booked\"}}}, \"name\": \"apply-action\", \"operation_type\": \"WRITE\", \"rationale\": \"Book the selected flight.\"}}",
+        "llm_output_history": [
+          "{\"kind\": \"tool_call\", \"tool_call\": {\"arguments\": {\"action_name\": \"set_value\", \"payload\": {\"key\": \"orders/RA512\", \"value\": {\"flight_no\": \"RA512\", \"status\": \"booked\"}}}, \"name\": \"apply-action\", \"operation_type\": \"WRITE\", \"rationale\": \"Book the selected flight.\"}}",
+          "{\"kind\": \"tool_call\", \"tool_call\": {\"arguments\": {\"action_name\": \"set_value\", \"payload\": {\"key\": \"orders/RA512\", \"value\": {\"flight_no\": \"RA512\", \"status\": \"booked\"}}}, \"name\": \"apply-action\", \"operation_type\": \"WRITE\", \"rationale\": \"Book the selected flight.\"}}"
+        ],
+        "notes": [],
+        "plan_item_id": "step_0",
+        "sequence_index": 0,
+        "status": "done",
+        "title": "Book the selected flight",
+        "tool_call_refs": [
+          "exec_cd129057cd98b984b15e3bce"
+        ],
+        "updated_at": "2026-04-29T01:33:06.996226+00:00"
+      }
+    ],
+    "plan_schema": {
+      "constraints": [],
+      "goal": "",
+      "source_format": "normalized",
+      "steps": [
+        {
+          "acceptance_criteria": [],
+          "depends_on": [],
+          "description": "",
+          "plan_item_id": "step_0",
+          "sequence_index": 0,
+          "title": "Book the selected flight"
+        }
+      ],
+      "verification": []
+    },
+    "plan_source_text": "1. Book the selected flight",
+    "run_id": "sample-openrouter-mock-crash-e2e-1777426385",
+    "updated_at": "2026-04-29T01:33:07.062757+00:00",
+    "version": 6
+  },
+  "run_id": "sample-openrouter-mock-crash-e2e-1777426385"
+}
