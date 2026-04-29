@@ -69,43 +69,26 @@ class LoggingService:
         ExecutionStatus.INTENT_LOGGED: {
             ExecutionStatus.DISPATCHED,
             ExecutionStatus.ACKED,
-            ExecutionStatus.UNCERTAIN,
             ExecutionStatus.VERIFIED_COMMITTED,
             ExecutionStatus.VERIFIED_NOT_FOUND,
-            ExecutionStatus.REPLAYED,
             ExecutionStatus.FAILED,
         },
         ExecutionStatus.DISPATCHED: {
             ExecutionStatus.ACKED,
-            ExecutionStatus.UNCERTAIN,
             ExecutionStatus.VERIFIED_COMMITTED,
             ExecutionStatus.VERIFIED_NOT_FOUND,
-            ExecutionStatus.REPLAYED,
             ExecutionStatus.FAILED,
         },
         ExecutionStatus.ACKED: {
             ExecutionStatus.VERIFIED_COMMITTED,
         },
-        ExecutionStatus.UNCERTAIN: {
-            ExecutionStatus.UNCERTAIN,
-            ExecutionStatus.VERIFIED_COMMITTED,
-            ExecutionStatus.VERIFIED_NOT_FOUND,
-            ExecutionStatus.REPLAYED,
-            ExecutionStatus.FAILED,
-            ExecutionStatus.ACKED,
-        },
         ExecutionStatus.VERIFIED_COMMITTED: set(),
         ExecutionStatus.VERIFIED_NOT_FOUND: {
-            ExecutionStatus.REPLAYED,
-        },
-        ExecutionStatus.REPLAYED: {
             ExecutionStatus.ACKED,
             ExecutionStatus.FAILED,
-            ExecutionStatus.VERIFIED_COMMITTED,
-            ExecutionStatus.UNCERTAIN,
         },
         ExecutionStatus.FAILED: {
-            ExecutionStatus.REPLAYED,
+            ExecutionStatus.DISPATCHED,
             ExecutionStatus.VERIFIED_COMMITTED,
             ExecutionStatus.VERIFIED_NOT_FOUND,
         },
@@ -563,7 +546,6 @@ class LoggingService:
             should_clear_pending = clear_pending and normalized_execution_status not in {
                 ExecutionStatus.INTENT_LOGGED,
                 ExecutionStatus.DISPATCHED,
-                ExecutionStatus.UNCERTAIN,
             }
             if should_clear_pending:
                 context = self.context_service.load_context(run_id)
@@ -887,7 +869,7 @@ def _resolve_execution_status(
         return ExecutionStatus.ACKED
     if result_status == ExternalResultStatus.ERROR:
         return ExecutionStatus.FAILED
-    return ExecutionStatus.UNCERTAIN
+    return ExecutionStatus.DISPATCHED
 
 
 def _project_pending_ids_with_add(context: Any, execution_id: str) -> list[str]:

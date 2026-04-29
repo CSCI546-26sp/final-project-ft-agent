@@ -53,6 +53,7 @@ from raef.tools.crash_simulator import CrashSimulator, SimulatedCrash
 from sample_agent_openrouter import (
     STABLE_USER_PROMPT,
     _configure_logger,
+    _openrouter_models_from_env,
     run_sample_agent_openrouter,
 )
 
@@ -76,6 +77,7 @@ def run_parent(args: argparse.Namespace) -> int:
         return 2
 
     runtime_dir = Path(args.runtime_dir)
+    model_names = _resolve_model_names(args)
     target_store_path = runtime_dir / "openrouter_mock_target.json"
     scenario_file = Path(args.scenario_file) if args.scenario_file else runtime_dir / "scenario_ticket_la_to_ny.json"
     run_id = args.run_id or f"actual-openrouter-crash-e2e-{int(time.time())}"
@@ -132,6 +134,8 @@ def run_parent(args: argparse.Namespace) -> int:
         "runtime_dir": str(runtime_dir),
         "scenario_file": str(scenario_file),
         "target_store_path": str(target_store_path),
+        "models": model_names,
+        "inference_log_path": str(runtime_dir / "openrouter_inference.jsonl"),
         "crash": {
             "step": args.crash_step,
             "phase": args.crash_phase,
@@ -169,7 +173,8 @@ def run_parent(args: argparse.Namespace) -> int:
 
 
 def run_child(args: argparse.Namespace) -> int:
-    _configure_logger()
+    runtime_dir = Path(args.runtime_dir)
+    _configure_logger(runtime_dir)
     logging_service = LoggingService.with_data_root(Path(args.runtime_dir), checkpoint_every_n_events=4)
     simulator = CrashSimulator(crash_steps={args.crash_step}, crash_once=True) if args.child_crash else None
 
@@ -183,6 +188,8 @@ def run_child(args: argparse.Namespace) -> int:
             force_reset=args.child_crash,
             reset_target=args.child_crash,
             target_store_path=Path(args.target_store_path),
+            model_names=_resolve_model_names(args),
+            inference_log_path=runtime_dir / "openrouter_inference.jsonl",
             simulate_ambiguous_write=args.simulate_ambiguous_write,
             crash_simulator=simulator,
             crash_phase=args.crash_phase,
@@ -237,7 +244,16 @@ def _child_cmd(
         cmd.append("--child-crash")
     if args.simulate_ambiguous_write:
         cmd.append("--simulate-ambiguous-write")
+    for model in _resolve_model_names(args):
+        cmd.extend(["--model", model])
     return cmd
+
+
+def _resolve_model_names(args: argparse.Namespace) -> list[str]:
+    model_values = getattr(args, "model", None)
+    if model_values:
+        return [model.strip() for model in model_values if model.strip()]
+    return _openrouter_models_from_env()
 
 
 def _write_default_scenario(path: Path) -> None:
@@ -409,6 +425,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--crash-phase", default="after_tool_transaction")
     parser.add_argument("--output-path")
     parser.add_argument("--timing-output-path")
+    parser.add_argument(
+        "--model",
+        action="append",
+        help="OpenRouter model to use. Repeat for fallback order; defaults to OPENROUTER_MODEL(S) or sample defaults.",
+    )
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--simulate-ambiguous-write", action="store_true")
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)

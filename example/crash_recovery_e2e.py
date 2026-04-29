@@ -93,6 +93,7 @@ def run_parent(args: argparse.Namespace) -> int:
         "runtime_dir": str(runtime_dir),
         "soft_log_path": str(soft_log_path),
         "target_store_path": str(target_store_path),
+        "inference_log_path": str(runtime_dir / "openrouter_mock_inference.jsonl"),
         "crash": {
             "step": args.crash_step,
             "phase": args.crash_phase,
@@ -142,6 +143,7 @@ def run_child(args: argparse.Namespace) -> int:
             force_reset=args.child_crash,
             reset_target=args.child_crash,
             target_store_path=target_store_path,
+            inference_log_path=runtime_dir / "openrouter_mock_inference.jsonl",
             simulate_ambiguous_write=args.simulate_ambiguous_write,
             crash_simulator=simulator,
             crash_phase=args.crash_phase,

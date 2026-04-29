@@ -24,10 +24,8 @@ class ExecutionStatus(str, Enum):
     INTENT_LOGGED = "intent_logged"
     DISPATCHED = "dispatched"
     ACKED = "acked"
-    UNCERTAIN = "uncertain"
     VERIFIED_COMMITTED = "verified_committed"
     VERIFIED_NOT_FOUND = "verified_not_found"
-    REPLAYED = "replayed"
     FAILED = "failed"
 
 

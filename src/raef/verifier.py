@@ -58,7 +58,7 @@ class MockTargetVerifier:
         except Exception as exc:  # pragma: no cover - defensive integration path
             return VerificationDecision(
                 execution_id=execution_id,
-                execution_status=ExecutionStatus.UNCERTAIN,
+                execution_status=ExecutionStatus.DISPATCHED,
                 decision="retry_later",
                 reason=f"target lookup failed: {exc}",
                 committed=None,

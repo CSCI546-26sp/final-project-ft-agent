@@ -45,6 +45,7 @@ SCENARIO_FILE = Path("./data/mock_agent_history_ticket_la_to_ny.json")
 RUNTIME_DIR = Path("./data/openrouter_ticket_runtime")
 TARGET_STORE_PATH = RUNTIME_DIR / "openrouter_mock_target.json"
 DEBUG_LOG_PATH = RUNTIME_DIR / "openrouter_debug.log"
+INFERENCE_LOG_PATH = RUNTIME_DIR / "openrouter_inference.jsonl"
 
 STABLE_USER_PROMPT = "Please buy me a ticket from LA to NY for 2026-05-14 09:00 AM PT."
 MAX_STEPS = 8
@@ -53,8 +54,9 @@ LOGGER_NAME = "example.sample_agent_openrouter"
 SIMULATE_AMBIGUOUS_WRITE = os.getenv("RAEF_SIMULATE_AMBIGUOUS_WRITE", "").strip() == "1"
 
 
-def _configure_logger() -> logging.Logger:
-    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+def _configure_logger(runtime_dir: Path | None = None) -> logging.Logger:
+    resolved_runtime_dir = runtime_dir or RUNTIME_DIR
+    resolved_runtime_dir.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger(LOGGER_NAME)
     logger.setLevel(logging.DEBUG)
     logger.propagate = False
@@ -69,7 +71,7 @@ def _configure_logger() -> logging.Logger:
     stream_handler.setLevel(logging.INFO)
     stream_handler.setFormatter(formatter)
 
-    file_handler = logging.FileHandler(DEBUG_LOG_PATH, mode="w", encoding="utf-8")
+    file_handler = logging.FileHandler(resolved_runtime_dir / DEBUG_LOG_PATH.name, mode="w", encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(formatter)
 
@@ -89,6 +91,21 @@ def _cli_log(message: str, *, level: int = logging.INFO) -> None:
 def _short_json(value: Any) -> str:
     rendered = json.dumps(value, sort_keys=True)
     return rendered if len(rendered) <= 260 else rendered[:257] + "..."
+
+
+def _openrouter_models_from_env() -> list[str]:
+    raw = os.getenv("OPENROUTER_MODELS") or os.getenv("OPENROUTER_MODEL")
+    if not raw:
+        return list(OPENROUTER_MODELS)
+    return [model.strip() for model in raw.split(",") if model.strip()]
+
+
+def _append_jsonl(path: Path | None, payload: dict[str, Any]) -> None:
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, sort_keys=True) + "\n")
 
 
 class OpenRouterToolAdapter(ToolAdapterProtocol):
@@ -166,6 +183,8 @@ def run_sample_agent_openrouter(
     force_reset: bool = True,
     reset_target: bool = True,
     target_store_path: Path | None = None,
+    model_names: list[str] | None = None,
+    inference_log_path: Path | None = None,
     simulate_ambiguous_write: bool = SIMULATE_AMBIGUOUS_WRITE,
     crash_simulator: CrashSimulator | None = None,
     crash_phase: str = "before_agent_turn",
@@ -203,8 +222,9 @@ def run_sample_agent_openrouter(
     )
     agent = OpenRouterAgent(
         api_key=OPENROUTER_API_KEY,
-        model_names=OPENROUTER_MODELS,
+        model_names=model_names or _openrouter_models_from_env(),
         scenario=scenario,
+        inference_log_path=inference_log_path or (resolved_target_store_path.parent / INFERENCE_LOG_PATH.name),
     )
     evaluator = EvaluationRecorder(logging_service)
 
@@ -212,6 +232,7 @@ def run_sample_agent_openrouter(
     recovery_decisions: list[dict[str, Any]] = []
 
     context = logging_service.context_service.load_context(run_id)
+    planner_state = logging_service.planner_service.load_plan(run_id)
     if context is not None and not force_reset:
         persisted_messages = [
             mock_agent.ChatMessage(
@@ -222,6 +243,7 @@ def run_sample_agent_openrouter(
             )
             for message in context.messages
         ]
+        persisted_messages = _restore_raw_llm_outputs(persisted_messages, planner_state)
         messages = [mock_agent.ChatMessage(role="system", content=_build_system_prompt(scenario)), *persisted_messages]
     else:
         messages = [
@@ -230,7 +252,6 @@ def run_sample_agent_openrouter(
         ]
     available_tools = _build_available_tools()
     final_result: dict[str, Any] | None = None
-    planner_state = logging_service.planner_service.load_plan(run_id)
     completed_plan_item_ids = {
         item.plan_item_id
         for item in (planner_state.items if planner_state is not None else [])
@@ -428,7 +449,14 @@ def _maybe_crash(
 class OpenRouterAgent(mock_agent.LocalAgentLLMAPI):
     """Tiny OpenRouter adapter that returns normalized AgentTurnResponse objects."""
 
-    def __init__(self, *, api_key: str, model_names: list[str], scenario: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model_names: list[str],
+        scenario: dict[str, Any],
+        inference_log_path: Path | None = None,
+    ) -> None:
         if not api_key or api_key == "PASTE_OPENROUTER_API_KEY_HERE":
             raise ValueError("Set OPENROUTER_API_KEY before running this example.")
         cleaned_model_names = [name.strip() for name in model_names if name.strip()]
@@ -437,6 +465,7 @@ class OpenRouterAgent(mock_agent.LocalAgentLLMAPI):
         self._api_key = api_key
         self._model_names = cleaned_model_names
         self._scenario = scenario
+        self._inference_log_path = inference_log_path
         self._calls = 0
         self._last_model_name: str | None = None
 
@@ -455,14 +484,67 @@ class OpenRouterAgent(mock_agent.LocalAgentLLMAPI):
                 "response_format": {"type": "json_object"},
                 "messages": _build_openrouter_messages(request, self._scenario),
             }
+            _append_jsonl(
+                self._inference_log_path,
+                {
+                    "event": "request",
+                    "call_index": self._calls,
+                    "model": model_name,
+                    "run_id": request.context.run_id,
+                    "step_index": request.context.step_index,
+                    "payload": payload,
+                },
+            )
             try:
-                raw_text = self._post_json(payload)
+                try:
+                    raw_text = self._post_json(payload)
+                except RuntimeError as exc:
+                    if not _is_json_mode_unsupported(str(exc)):
+                        raise
+                    fallback_payload = dict(payload)
+                    fallback_payload.pop("response_format", None)
+                    _cli_log(f"[llm] model={model_name} does not support JSON mode; retrying without response_format")
+                    _append_jsonl(
+                        self._inference_log_path,
+                        {
+                            "event": "request",
+                            "call_index": self._calls,
+                            "model": model_name,
+                            "run_id": request.context.run_id,
+                            "step_index": request.context.step_index,
+                            "payload": fallback_payload,
+                            "retry_reason": "json_mode_unsupported",
+                        },
+                    )
+                    raw_text = self._post_json(fallback_payload)
+                _append_jsonl(
+                    self._inference_log_path,
+                    {
+                        "event": "response",
+                        "call_index": self._calls,
+                        "model": model_name,
+                        "run_id": request.context.run_id,
+                        "step_index": request.context.step_index,
+                        "raw_text": raw_text,
+                    },
+                )
                 parsed = json.loads(raw_text)
                 self._last_model_name = model_name
                 _cli_log(f"[llm] model={model_name} responded")
                 _cli_log(f"[llm] raw_response={raw_text}", level=logging.DEBUG)
                 return _parse_model_response(parsed, model_name=model_name, raw_output=raw_text)
             except RuntimeError as exc:
+                _append_jsonl(
+                    self._inference_log_path,
+                    {
+                        "event": "error",
+                        "call_index": self._calls,
+                        "model": model_name,
+                        "run_id": request.context.run_id,
+                        "step_index": request.context.step_index,
+                        "error": str(exc),
+                    },
+                )
                 failures.append(f"{model_name}: {exc}")
                 _cli_log(f"[llm] model={model_name} failed: {exc}")
                 if _should_try_next_model(str(exc)):
@@ -470,6 +552,17 @@ class OpenRouterAgent(mock_agent.LocalAgentLLMAPI):
                     continue
                 raise
             except ValueError as exc:
+                _append_jsonl(
+                    self._inference_log_path,
+                    {
+                        "event": "error",
+                        "call_index": self._calls,
+                        "model": model_name,
+                        "run_id": request.context.run_id,
+                        "step_index": request.context.step_index,
+                        "error": f"invalid JSON contract: {exc}",
+                    },
+                )
                 failures.append(f"{model_name}: invalid JSON contract: {exc}")
                 _cli_log(f"[llm] model={model_name} invalid JSON contract: {exc}")
                 if _should_try_next_model(str(exc)):
@@ -624,6 +717,10 @@ def _build_openrouter_messages(
                 f"Current agent request envelope:\n{request_block}\n\n"
                 f"Available tools:\n{tools_block}"
             )
+        if message.role == "tool":
+            tool_name = message.name or "tool"
+            messages.append({"role": "user", "content": f"Tool result from {tool_name}: {content}"})
+            continue
         messages.append({"role": message.role, "content": content})
     return messages
 
@@ -704,6 +801,11 @@ def _should_try_next_model(message: str) -> bool:
         or "no endpoints found" in lowered
         or "temporarily rate-limited" in lowered
     )
+
+
+def _is_json_mode_unsupported(message: str) -> bool:
+    lowered = message.lower()
+    return "json mode is not supported" in lowered or "response_format" in lowered and "not supported" in lowered
 
 
 def _seed_mock_target_store(store_path: Path, seed_state: dict[str, Any]) -> None:
@@ -964,6 +1066,46 @@ def _response_to_json(response: mock_agent.AgentTurnResponse) -> str:
             "stop_reason": response.final.stop_reason,
         }
     return json.dumps(payload, sort_keys=True)
+
+
+def _restore_raw_llm_outputs(
+    messages: list[mock_agent.ChatMessage],
+    planner_state: Any,
+) -> list[mock_agent.ChatMessage]:
+    """Use persisted planner JSON outputs for prior assistant tool-call turns."""
+
+    if planner_state is None:
+        return messages
+    raw_outputs = [
+        item.llm_output
+        for item in getattr(planner_state, "items", [])
+        if isinstance(getattr(item, "llm_output", None), str) and getattr(item, "llm_output").strip()
+    ]
+    if not raw_outputs:
+        return messages
+
+    restored: list[mock_agent.ChatMessage] = []
+    raw_index = 0
+    for message in messages:
+        if (
+            message.role == "assistant"
+            and raw_index < len(raw_outputs)
+            and not message.content.lstrip().startswith("{")
+        ):
+            restored.append(
+                mock_agent.ChatMessage(
+                    role=message.role,
+                    content=raw_outputs[raw_index],
+                    name=message.name,
+                    tool_call_id=message.tool_call_id,
+                )
+            )
+            raw_index += 1
+            continue
+        if message.role == "assistant" and message.content.lstrip().startswith("{"):
+            raw_index += 1
+        restored.append(message)
+    return restored
 
 
 def main() -> int:

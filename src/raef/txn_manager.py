@@ -117,9 +117,7 @@ class TransactionManager:
     _PENDING_RECOVERY_STATUSES = {
         ExecutionStatus.INTENT_LOGGED,
         ExecutionStatus.DISPATCHED,
-        ExecutionStatus.UNCERTAIN,
         ExecutionStatus.VERIFIED_NOT_FOUND,
-        ExecutionStatus.REPLAYED,
     }
 
     def __init__(self, logging_service: LoggingService, *, dispatch_reads: bool = False) -> None:
@@ -193,7 +191,7 @@ class TransactionManager:
                     operation_type=normalized_operation.value,
                     request_payload=request_payload,
                     plan_item_id=plan_item_id,
-                    execution_status=ExecutionStatus.UNCERTAIN.value,
+                    execution_status=ExecutionStatus.DISPATCHED.value,
                 )
                 return TransactionResult(
                     execution_id=execution_id,

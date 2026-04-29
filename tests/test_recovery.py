@@ -196,7 +196,7 @@ def test_recovery_handoff_callback_is_deduplicated(tmp_path) -> None:
         result_status="timeout",
         response_payload=None,
         error_message="network timeout",
-        execution_status=ExecutionStatus.UNCERTAIN.value,
+        execution_status=ExecutionStatus.DISPATCHED.value,
         clear_pending=True,
     )
 

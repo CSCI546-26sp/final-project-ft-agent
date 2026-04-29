@@ -39,7 +39,7 @@ class RuntimeRecoveryStrategy:
                 execution_status=status,
             )
 
-        if status in {ExecutionStatus.DISPATCHED, ExecutionStatus.UNCERTAIN, ExecutionStatus.REPLAYED}:
+        if status == ExecutionStatus.DISPATCHED:
             wait_seconds, deadline = resolve_wait_deadline(
                 started_at=record.updated_at,
                 request_payload=record.request_payload,

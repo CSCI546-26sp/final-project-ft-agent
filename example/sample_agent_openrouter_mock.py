@@ -11,6 +11,7 @@ PYTHONPATH=src python example/sample_agent_openrouter_mock.py
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -35,6 +36,7 @@ from raef.txn_manager import AmbiguousToolError, ToolAdapterProtocol, Transactio
 SOFT_LOG_ROOT = Path("./data/openrouter_ticket_runtime/soft_logs/runs")
 RUNTIME_DIR = Path("./data/openrouter_mock_runtime")
 TARGET_STORE_PATH = RUNTIME_DIR / "openrouter_mock_target.json"
+INFERENCE_LOG_PATH = RUNTIME_DIR / "openrouter_mock_inference.jsonl"
 SIMULATE_AMBIGUOUS_WRITE = True
 
 
@@ -63,6 +65,14 @@ def _seed_mock_target_store(store_path: Path, seed_state: dict[str, Any]) -> Non
             "counters": {},
         }
     )
+
+
+def _append_jsonl(path: Path | None, payload: dict[str, Any]) -> None:
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, sort_keys=True) + "\n")
 
 
 class ReplayToolAdapter(ToolAdapterProtocol):
@@ -116,6 +126,7 @@ def run_sample_agent_openrouter_mock(
     force_reset: bool = True,
     reset_target: bool = True,
     target_store_path: Path | None = None,
+    inference_log_path: Path | None = None,
     simulate_ambiguous_write: bool = SIMULATE_AMBIGUOUS_WRITE,
     crash_simulator: CrashSimulator | None = None,
     crash_phase: str = "before_agent_turn",
@@ -139,6 +150,7 @@ def run_sample_agent_openrouter_mock(
     resolved_target_store_path.parent.mkdir(parents=True, exist_ok=True)
     if reset_target:
         _seed_mock_target_store(resolved_target_store_path, seed_state)
+    resolved_inference_log_path = inference_log_path or (resolved_target_store_path.parent / INFERENCE_LOG_PATH.name)
     target = MockTargetService(JsonKVStore(resolved_target_store_path), idempotency_mode=IdempotencyMode.IDEMPOTENT)
     coordinator = RecoveryCoordinator(logging_service, default_wait_seconds=0.25)
     txn_manager = TransactionManager(logging_service)
@@ -185,12 +197,35 @@ def run_sample_agent_openrouter_mock(
             _maybe_crash(crash_simulator, step_index, crash_phase, "after_step_started")
             with evaluator.time_phase(phase="llm_generate", parent_step=step_span):
                 _maybe_crash(crash_simulator, step_index, crash_phase, "before_agent_turn")
-                response = agent.generate_turn(
-                    mock_agent.AgentTurnRequest(
-                        messages=messages,
-                        available_tools=[],
-                        context=mock_agent.AgentContext(run_id=run_id, step_index=step_index),
-                    )
+                turn_request = mock_agent.AgentTurnRequest(
+                    messages=messages,
+                    available_tools=[],
+                    context=mock_agent.AgentContext(run_id=run_id, step_index=step_index),
+                )
+                _append_jsonl(
+                    resolved_inference_log_path,
+                    {
+                        "event": "request",
+                        "model": "mock-openrouter-replay",
+                        "run_id": run_id,
+                        "step_index": step_index,
+                        "payload": {
+                            "messages": [asdict(message) for message in messages],
+                            "available_tools": [],
+                            "context": asdict(turn_request.context),
+                        },
+                    },
+                )
+                response = agent.generate_turn(turn_request)
+                _append_jsonl(
+                    resolved_inference_log_path,
+                    {
+                        "event": "response",
+                        "model": response.model_name,
+                        "run_id": run_id,
+                        "step_index": step_index,
+                        "raw_text": response.raw_output or _response_to_json(response),
+                    },
                 )
                 _maybe_crash(crash_simulator, step_index, crash_phase, "after_agent_turn")
 
