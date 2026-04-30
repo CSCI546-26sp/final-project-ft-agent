@@ -130,6 +130,7 @@ def run_sample_agent_openrouter_mock(
     simulate_ambiguous_write: bool = SIMULATE_AMBIGUOUS_WRITE,
     crash_simulator: CrashSimulator | None = None,
     crash_phase: str = "before_agent_turn",
+    on_llm_response: Any | None = None,
 ) -> dict[str, Any]:
     artifact = _load_soft_log_payload(soft_log_path)
     script = _build_script_from_soft_log(artifact)
@@ -217,6 +218,9 @@ def run_sample_agent_openrouter_mock(
                     },
                 )
                 response = agent.generate_turn(turn_request)
+                raw_response = response.raw_output or _response_to_json(response)
+                if on_llm_response is not None:
+                    on_llm_response(step_index, raw_response)
                 _append_jsonl(
                     resolved_inference_log_path,
                     {
@@ -224,7 +228,7 @@ def run_sample_agent_openrouter_mock(
                         "model": response.model_name,
                         "run_id": run_id,
                         "step_index": step_index,
-                        "raw_text": response.raw_output or _response_to_json(response),
+                        "raw_text": raw_response,
                     },
                 )
                 _maybe_crash(crash_simulator, step_index, crash_phase, "after_agent_turn")
